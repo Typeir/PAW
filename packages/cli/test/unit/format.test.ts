@@ -525,6 +525,24 @@ describe('formatHerd', () => {
     ]);
   });
 
+  it('counts and marks a failed member apart from skipped ones', () => {
+    const result: DispatchResult = {
+      released: true,
+      findings: [],
+      outcomes: [
+        { member: 0, key: 'k0', state: 'done', content: 'x' },
+        { member: 1, key: 'k1', state: 'failed', reason: 'Timeout after 600000ms waiting for session.idle' },
+        { member: 2, key: 'k2', state: 'skipped' },
+      ],
+    };
+    expect(formatHerd(result)).toEqual([
+      'herd: 1 done · 1 skipped · 1 failed',
+      '  ✓ member 0 (k0)',
+      '  ✗ member 1 (k1) failed',
+      '  · member 2 (k2)',
+    ]);
+  });
+
   it('falls back to the plan doctor when release was refused', () => {
     const result: DispatchResult = {
       released: false,
@@ -605,6 +623,17 @@ describe('formatProof', () => {
     expect(out).toEqual([
       'targets: 0 proved · 1 unproved',
       '  ✗ member 3 (heirlooms-and-attunement) — declared file is empty: findings/heirlooms.md',
+    ]);
+  });
+
+  it('counts and names a member whose model call failed, even with nothing declared', () => {
+    const out = formatProof([
+      proof({ state: 'undeclared' }),
+      proof({ member: 1, key: 'k1', state: 'failed', reason: 'Timeout after 600000ms waiting for session.idle' }),
+    ]);
+    expect(out).toEqual([
+      'targets: 0 proved · 0 unproved · 1 failed',
+      '  ✗ member 1 (k1) — model call failed: Timeout after 600000ms waiting for session.idle',
     ]);
   });
 

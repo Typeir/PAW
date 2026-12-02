@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  failedMember,
   judgeViolations,
   parentDir,
   proofFailures,
@@ -163,5 +164,21 @@ describe('proofFailures', () => {
   it('reports nothing for a member that did not fail', () => {
     expect(proofFailures(proveMember(0, 'k', true, [written]))).toEqual([]);
     expect(proofFailures(proveMember(0, 'k', false, []))).toEqual([]);
+  });
+
+  it('names the rejection of a member whose model call failed', () => {
+    expect(proofFailures(failedMember(4, 'k', 'Timeout after 600000ms waiting for session.idle'))).toEqual([
+      'model call failed: Timeout after 600000ms waiting for session.idle',
+    ]);
+    const bare = { ...failedMember(4, 'k', 'x'), reason: undefined };
+    expect(proofFailures(bare)).toEqual(['model call failed: no reason given']);
+  });
+});
+
+describe('failedMember', () => {
+  it('judges no targets and carries the reason, and judgeViolations leaves it failed', () => {
+    const proof = failedMember(2, 'k2', 'boom');
+    expect(proof).toEqual({ member: 2, key: 'k2', state: 'failed', targets: [], violations: [], reason: 'boom' });
+    expect(judgeViolations([proof], [])).toEqual([proof]);
   });
 });

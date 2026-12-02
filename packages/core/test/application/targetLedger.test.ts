@@ -143,6 +143,29 @@ describe('openTargetLedger', () => {
     expect(proofs.map((p) => p.state)).toEqual(['skipped', 'skipped']);
   });
 
+  it('judges a failed member failed with its reason, leaving the others judged', async () => {
+    const fs = memFs();
+    const ledger = openTargetLedger(plan(), fs);
+    await ledger.snapshot();
+    await fs.writeText('findings/one.md', 'a real finding');
+
+    const proofs = await ledger.prove(
+      [
+        { member: 0, key: 'a', state: 'done', content: 'x' },
+        { member: 1, key: 'b', state: 'failed', reason: 'Timeout after 600000ms waiting for session.idle' },
+      ],
+      [],
+    );
+    expect(proofs.map((p) => p.state)).toEqual(['proved', 'failed']);
+    expect(proofs[1]).toMatchObject({ key: 'b', targets: [], reason: 'Timeout after 600000ms waiting for session.idle' });
+  });
+
+  it('gives a failed outcome without a reason an empty one', async () => {
+    const ledger = openTargetLedger(plan(), memFs());
+    const proofs = await ledger.prove([{ member: 0, key: 'a', state: 'failed' }], []);
+    expect(proofs[0]).toMatchObject({ state: 'failed', reason: '' });
+  });
+
   it('calls every member undeclared when the plan declares no expectFiles', async () => {
     const fs = memFs();
     const { expectFiles: _dropped, ...bare } = plan();

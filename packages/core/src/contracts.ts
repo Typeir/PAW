@@ -16,9 +16,9 @@ import type { DoctorFinding } from './domain/swarm.js';
 import type { Violation } from './domain/violation.js';
 
 /**
- * Member display state. Real batch dispatch give `done | skipped`; live daemon stream run add `running | failed`.
+ * Member display state. Batch dispatch give `done | skipped | failed`; live daemon stream run add `running`.
  */
-export type MemberViewState = MemberOutcome['state'] | 'running' | 'failed';
+export type MemberViewState = MemberOutcome['state'] | 'running';
 
 /**
  * Facts about host process daemon run in; read from `process` and `os`.

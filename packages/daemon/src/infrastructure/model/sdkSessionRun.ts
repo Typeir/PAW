@@ -10,8 +10,9 @@
  * usage correlation unit-covered without runtime. SDK give no usage on reply,
  * so usage read from map egress
  * fill per call, keyed by session id. Usage never arrive → throw, not zero
- * (CONSTRAINTS.md Constraint 3). Session always disconnect — client stay up for
- * next completion.
+ * (CONSTRAINTS.md Constraint 3). A send that rejects (deadline without
+ * `session.idle`) aborts the session before the error propagates. Session
+ * always disconnect — client stay up for next completion.
  *
  * @module @paw/daemon/model/sdkSessionRun
  * @version 0.0.0
@@ -20,7 +21,7 @@
  */
 
 import type { SessionRun } from '@paw/adapters';
-import type { ModelRequest } from '@paw/core';
+import { rejectionReason, type ModelRequest } from '@paw/core';
 import { resolveCopilotTools } from './copilotTools.js';
 import type { TokenUsage } from './providerUsage.js';
 
@@ -29,7 +30,8 @@ import type { TokenUsage } from './providerUsage.js';
  *
  * @interface SdkSessionLike
  * @property {string} sessionId - Session id, key usage correlate by.
- * @property {(message: { prompt: string }, timeoutMs: number) => Promise<{ data?: { content?: string | null } } | undefined>} sendAndWait - Send prompt, await assistant reply.
+ * @property {(message: { prompt: string }, timeoutMs: number) => Promise<{ data?: { content?: string | null } } | undefined>} sendAndWait - Send prompt, await assistant reply; rejects after `timeoutMs` without `session.idle`.
+ * @property {() => Promise<void>} abort - Stop the message the session is processing.
  * @property {() => Promise<void>} disconnect - Release session, leave client running.
  */
 export interface SdkSessionLike {
@@ -38,6 +40,7 @@ export interface SdkSessionLike {
     message: { prompt: string },
     timeoutMs: number,
   ): Promise<{ data?: { content?: string | null } } | undefined>;
+  abort(): Promise<void>;
   disconnect(): Promise<void>;
 }
 
@@ -106,6 +109,22 @@ function systemMessageOption(
 }
 
 /**
+ * Abort a session whose send rejected, so a timed-out member stops editing,
+ * and give back the error to rethrow.
+ *
+ * @param {SdkSessionLike} session - Session whose `sendAndWait` rejected.
+ * @param {unknown} cause - What `sendAndWait` rejected with.
+ * @returns {Promise<unknown>} `cause` when the abort succeeds; an Error naming both failures when the abort rejects too.
+ */
+export async function abortAfter(session: SdkSessionLike, cause: unknown): Promise<unknown> {
+  return session.abort().then(
+    () => cause,
+    (abortErr: unknown) =>
+      new Error(`${rejectionReason(cause)}; abort also failed: ${rejectionReason(abortErr)}`),
+  );
+}
+
+/**
  * Build a {@link SessionRun} that run one agentic completion per call on
  * shared client — member drive SDK built-in tools in place under
  * `agent.workingDirectory` — read usage from `usageBySession`.
@@ -145,20 +164,24 @@ export function createSdkSessionRun(
       maxTokensBySession.set(session.sessionId, request.maxOutputTokens);
     }
     try {
-      const reply = await session.sendAndWait({ prompt: request.prompt }, deadlineMs);
+      const reply = await session
+        .sendAndWait({ prompt: request.prompt }, deadlineMs)
+        .catch(async (err: unknown) => {
+          throw await abortAfter(session, err);
+        });
       const usage = usageBySession.get(session.sessionId);
       if (usage === undefined) {
         throw new Error(
           `no usage recorded for session ${session.sessionId}; egress did not observe the model call`,
         );
       }
-      usageBySession.delete(session.sessionId);
       return {
         content: reply?.data?.content ?? '',
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
       };
     } finally {
+      usageBySession.delete(session.sessionId);
       maxTokensBySession.delete(session.sessionId);
       await session.disconnect();
     }

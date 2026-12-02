@@ -298,6 +298,23 @@ describe('herdLines', () => {
     expect(lines).toContain('✓ member 0 (a.mdx)');
     expect(lines).toContain('· member 1 (b.mdx)');
   });
+
+  it('counts failed members and names why each failed', () => {
+    const released: DispatchResult = {
+      released: true,
+      findings: [],
+      outcomes: [
+        { member: 0, key: 'a.mdx', state: 'done', content: 'x' },
+        { member: 1, key: 'b.mdx', state: 'failed', reason: 'Timeout after 600000ms waiting for session.idle' },
+        { member: 2, key: 'c.mdx', state: 'failed' },
+        { member: 3, key: 'd.mdx', state: 'skipped' },
+      ],
+    };
+    const lines = herdLines(released);
+    expect(lines[0]).toBe('1 done · 1 skipped · 2 failed');
+    expect(lines).toContain('✗ member 1 (b.mdx) — Timeout after 600000ms waiting for session.idle');
+    expect(lines).toContain('✗ member 2 (c.mdx) — ');
+  });
 });
 
 describe('gatesLines', () => {

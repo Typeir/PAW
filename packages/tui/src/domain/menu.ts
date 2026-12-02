@@ -376,9 +376,15 @@ export function herdLines(herd: DispatchResult | null): string[] {
     return lines;
   }
   const done = herd.outcomes.filter((o) => o.state === 'done').length;
-  const lines = [`${done} done · ${herd.outcomes.length - done} skipped`, ''];
+  const failed = herd.outcomes.filter((o) => o.state === 'failed').length;
+  const counts = `${done} done · ${herd.outcomes.length - done - failed} skipped`;
+  const lines = [failed === 0 ? counts : `${counts} · ${failed} failed`, ''];
   for (const o of herd.outcomes) {
-    lines.push(`${o.state === 'done' ? '✓' : '·'} member ${o.member} (${o.key})`);
+    lines.push(
+      o.state === 'failed'
+        ? `✗ member ${o.member} (${o.key}) — ${o.reason ?? ''}`
+        : `${o.state === 'done' ? '✓' : '·'} member ${o.member} (${o.key})`,
+    );
   }
   return lines;
 }

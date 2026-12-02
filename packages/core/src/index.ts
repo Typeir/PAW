@@ -119,6 +119,7 @@ export {
 export type { DoctorFinding, SwarmPlan } from './domain/swarm.js';
 
 export {
+  failedMember,
   judgeViolations,
   parentDir,
   proofFailures,
@@ -302,10 +303,11 @@ export type { CheckToolRequest } from './application/checkTool.js';
 export { runDoctor } from './application/doctor.js';
 export type { DoctorReport } from './application/doctor.js';
 
-export { dispatchSwarm } from './application/dispatchSwarm.js';
+export { dispatchSwarm, rejectionReason } from './application/dispatchSwarm.js';
 export type {
   DispatchDeps,
   DispatchEvent,
+  MemberState,
   DispatchResult,
   MemberOutcome,
 } from './application/dispatchSwarm.js';
