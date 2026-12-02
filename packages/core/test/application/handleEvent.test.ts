@@ -165,6 +165,31 @@ describe('handleEvent', () => {
     expect(await handleEvent(toolPost(), deps())).toEqual({ kind: 'noop' });
   });
 
+  it('runs no gate or linter after a read-only tool, since it edited nothing', async () => {
+    let gated = 0;
+    let linted = 0;
+    const r = await handleEvent(
+      { ...toolPost(), toolName: 'read_file' } as PawEvent,
+      deps({
+        gates: {
+          runForFiles: async (paths) => {
+            gated += 1;
+            return failingGates.runForFiles(paths);
+          },
+        },
+        linters: {
+          runForFiles: async () => {
+            linted += 1;
+            return [];
+          },
+        },
+      }),
+    );
+    expect(r).toEqual({ kind: 'noop' });
+    expect(gated).toBe(0);
+    expect(linted).toBe(0);
+  });
+
   it('is a noop for events it does not act on yet', async () => {
     const r = await handleEvent(
       { type: 'session.start', sessionId: 's', source: 'startup' },

@@ -130,6 +130,38 @@ async function runGate(
 }
 
 /**
+ * Whether any edited path carries an extension the gate declares. A gate that
+ * declares none applies to every path.
+ *
+ * @param {QualityGate} gate - Gate to test.
+ * @param {readonly string[]} relativePaths - Edited paths relative to root.
+ * @returns {boolean} True when the gate has something to check.
+ */
+export function gateApplies(gate: QualityGate, relativePaths: readonly string[]): boolean {
+  const extensions = Array.isArray(gate.appliesTo) ? gate.appliesTo : [];
+  return (
+    extensions.length === 0 ||
+    relativePaths.some((p) => extensions.some((ext) => p.endsWith(ext)))
+  );
+}
+
+/**
+ * Passing result for a gate not run because no edited path matches it.
+ *
+ * @param {QualityGate} gate - Gate skipped.
+ * @returns {GateResult} Passed, no findings, zero files checked.
+ */
+function notApplicable(gate: QualityGate): GateResult {
+  return {
+    gate: gate.id,
+    passed: true,
+    severity: gate.severity,
+    findings: [],
+    stats: { filesChecked: 0, findingsCount: 0, durationMs: 0 },
+  };
+}
+
+/**
  * Assemble report from per-gate results.
  *
  * @param {GateResult[]} results - Gate results.
@@ -158,7 +190,8 @@ function assemble(
 }
 
 /**
- * Run already-loaded gates against edited files, assemble report.
+ * Run already-loaded gates against edited files, assemble report. A gate whose
+ * `appliesTo` matches no edited path is reported passed and never called.
  * Shared by both loaders.
  *
  * @param {string} rootDir - Absolute project root.
@@ -174,7 +207,7 @@ export async function executeGates(
   const context = singleFileContext(rootDir, relativePaths);
   const results: GateResult[] = [];
   for (const gate of gates) {
-    results.push(await runGate(gate, context));
+    results.push(gateApplies(gate, relativePaths) ? await runGate(gate, context) : notApplicable(gate));
   }
   return assemble(results, relativePaths);
 }

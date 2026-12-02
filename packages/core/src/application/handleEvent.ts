@@ -4,8 +4,9 @@
  * @fileoverview Input boundary of PAW loop. Connector hand canonical
  * {@link PawEvent} here; route to right use-case, return canonical
  * {@link PawResponse}. Host-agnostic: same routing run whether event come from
- * Copilot CLI, SDK, VS Code, or future host. Only `tool.pre` (enforcement) and
- * `prompt.submitted` (L1 context) act today; rest return `noop`.
+ * Copilot CLI, SDK, VS Code, or future host. `tool.pre` (enforcement),
+ * `tool.post` of a non-exempt tool (gates), and `prompt.submitted` (L1 context)
+ * act; rest return `noop`.
  *
  * @module @paw/core/application/handleEvent
  * @version 0.0.0
@@ -24,7 +25,7 @@ import { checkTool, type CheckToolRequest } from './checkTool.js';
  *
  * @interface HandleDeps
  * @property {StorePort} store - Violation store, for enforcement decision.
- * @property {ReadonlySet<string>} exemptTools - Read-only tools no violate ever block.
+ * @property {ReadonlySet<string>} exemptTools - Read-only tools no violate ever block; their `tool.post` runs no gate or linter.
  * @property {(path: string) => boolean} isIgnored - Say if path pawignored.
  * @property {GateRunner} [gates] - Run gates on edited files for `tool.post`; omit to skip detection.
  * @property {LinterRunner} [linters] - Run enabled linter connectors on edited files for `tool.post`; findings deferred. Omit to run no linters.
@@ -83,7 +84,7 @@ export async function handleEvent(
       return decisionToResponse(await checkTool(deps.store, req));
     }
     case 'tool.post': {
-      if (!deps.gates) {
+      if (!deps.gates || deps.exemptTools.has(event.toolName)) {
         return { kind: 'noop' };
       }
       return checkEdit(
