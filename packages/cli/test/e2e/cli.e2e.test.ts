@@ -413,6 +413,21 @@ describe('cli sync (e2e)', () => {
     expect(second.stdout).not.toContain('prune:');
   }, 60000);
 
+  it('changes nothing in the tracked files of a fresh CRLF checkout', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'paw-sync-'));
+    git(root, 'init', '-q');
+    expect((await runCliIn(root, 'init')).code).toBe(0);
+    const files = ['config.json', '.gitignore'].map((name) => join(root, '.paw', name));
+    const config = readFileSync(files[0], 'utf8').replace('  "models"', '  "escalateViolations": true,\n  "models"');
+    writeFileSync(files[0], config, 'utf8');
+    for (const file of files) {
+      writeFileSync(file, readFileSync(file, 'utf8').replaceAll('\n', '\r\n'), 'utf8');
+    }
+    const before = files.map((file) => readFileSync(file, 'utf8'));
+    expect((await runCliIn(root, 'sync')).code).toBe(0);
+    expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before);
+  }, 60000);
+
   it('removes nothing on --dry-run', async () => {
     const root = legacyRepo();
     const { stdout, code } = await runCliIn(root, 'sync', '--dry-run');

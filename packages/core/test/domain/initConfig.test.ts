@@ -112,6 +112,16 @@ describe('mergeConfig', () => {
     expect(mergeConfig({}, FRESH)).not.toHaveProperty('escalateViolations');
   });
 
+  it('keeps protectedPaths, and does not add it', () => {
+    expect(mergeConfig({ protectedPaths: ['a/**'] }, FRESH).protectedPaths).toEqual(['a/**']);
+    expect(mergeConfig({}, FRESH)).not.toHaveProperty('protectedPaths');
+  });
+
+  it('keeps the order of existing keys and appends missing ones', () => {
+    const merged = mergeConfig({ connector: 'x', mine: 1, root: '.paw' }, FRESH);
+    expect(Object.keys(merged)).toEqual(['connector', 'mine', 'root', 'gatesDir']);
+  });
+
   it('drops a stale stamp so the result can be restamped', () => {
     const existing = JSON.parse(stampConfig({ root: 'custom' })) as Record<string, unknown>;
     expect(mergeConfig(existing, FRESH)[PAW_STAMP_KEY]).toBeUndefined();
@@ -156,6 +166,20 @@ describe('resolveInit', () => {
     expect(parsed.runners).toEqual({ '.gate.ts': 'tsx' });
     expect(parsed.connector).toBe('copilot-hooks');
     expect(parsed[PAW_STAMP_KEY]).toBeDefined();
+  });
+
+  it('leaves a complete config as it is on merge, edited or with CRLF', () => {
+    const edited = stampConfig({ mine: 1, ...FRESH }).replace('"mine": 1', '"mine": 2');
+    for (const text of [edited, edited.replaceAll('\n', '\r\n')]) {
+      expect(resolveInit(text, FRESH, 'merge')).toEqual({ kind: 'write', content: text });
+    }
+  });
+
+  it.each([
+    ['without a stamp', JSON.stringify(FRESH)],
+    ['with the stamp of another version', stampConfig(FRESH).replace(PAW_CONFIG_VERSION, '4.0.0')],
+  ])('stamps a complete config %s on merge', (_, text) => {
+    expect(resolveInit(text, FRESH, 'merge')).toEqual({ kind: 'write', content: stampConfig(FRESH) });
   });
 
   it('overrides when asked, discarding everything', () => {
