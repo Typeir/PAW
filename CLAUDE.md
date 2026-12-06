@@ -8,8 +8,8 @@ The repository's agent guidance is host-agnostic and lives in one file. Read it:
 
 ## Claude Code specifics
 
-- **Use the PowerShell tool for npm, node, and vitest.** The Bash tool is Git Bash; `node` resolves
-  there but the fnm shim errors on it. Use Bash for file reading, searching, and POSIX scripting.
+- The Bash tool is Git Bash. It runs npm, node, and vitest when `node --version` answers there;
+  otherwise use the PowerShell tool for them.
 - Long test sweeps across every package exceed the 120s default timeout — raise `timeout` or run
   them in the background rather than assuming a hang.
 - When you touch `packages/gui`, run `npm run build:console` before claiming a console change works.

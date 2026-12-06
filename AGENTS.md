@@ -146,9 +146,8 @@ until `npm run build:console` runs.
 
 ## Environment (Windows)
 
-- **Run npm and node from PowerShell**, not the Bash tool — `node` resolves in git bash but the fnm
-  shim fails on it. PowerShell needs the runtime prepended:
-  `$env:PATH = "C:\Users\dtira\AppData\Roaming\fnm\node-versions\v22.23.1\installation;$env:PATH"`
+- npm and node need a Node 22 runtime on PATH. Check with `node --version`; when a version manager
+  shim fails in one shell, activate the runtime there or use another shell.
 - `file:` dependencies are usually symlinks, but **some are stale copies** — a package can silently
   fail to see new exports from `@paw/core`. Check with `ls -l packages/<pkg>/node_modules/@paw/`;
   repair with `New-Item -ItemType Junction` (a junction needs no elevation, a symlink does).
