@@ -18,7 +18,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { GateRunner, HealthReport, QualityGate } from '@paw/core';
-import { GATE_FILE, executeGates } from './gateExec.js';
+import { GATE_FILE, executeGates, type CommitRun } from './gateExec.js';
 
 /**
  * Discover and import gates under a gates directory. Skip module that no
@@ -46,13 +46,10 @@ async function loadGates(gatesDir: string): Promise<QualityGate[]> {
  * {@link GateRunner} that can also run over the index.
  *
  * @interface CommitGateRunner
- * @property {(relativePaths: readonly string[], stagedDeletions?: readonly string[]) => Promise<HealthReport>} runForFiles - Run every gate against these project-relative paths; `stagedDeletions` names the paths the index deletes and makes it a run over the index.
+ * @property {(relativePaths: readonly string[], commit?: CommitRun) => Promise<HealthReport>} runForFiles - Run every gate against these project-relative paths; `commit` makes it a run over the index.
  */
 export interface CommitGateRunner extends GateRunner {
-  runForFiles(
-    relativePaths: readonly string[],
-    stagedDeletions?: readonly string[],
-  ): Promise<HealthReport>;
+  runForFiles(relativePaths: readonly string[], commit?: CommitRun): Promise<HealthReport>;
 }
 
 /**
@@ -63,9 +60,9 @@ export interface CommitGateRunner extends GateRunner {
  */
 export function createNodeGateRunner(rootDir: string): CommitGateRunner {
   return {
-    async runForFiles(relativePaths, stagedDeletions): Promise<HealthReport> {
+    async runForFiles(relativePaths, commit): Promise<HealthReport> {
       const gates = await loadGates(path.join(rootDir, '.paw', 'gates'));
-      return executeGates(rootDir, relativePaths, gates, stagedDeletions);
+      return executeGates(rootDir, relativePaths, gates, commit);
     },
   };
 }

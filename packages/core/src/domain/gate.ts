@@ -48,6 +48,7 @@ export type GatePort =
  * @property {boolean} [everyFile] - Get every file git does not ignore, and keep the findings on them; `.pawignore` and the built-in skips do not apply. Default false.
  * @property {boolean} [deletions] - Get the paths a commit deletes, in `changedFiles` only. Default false.
  * @property {boolean} [noDirectives] - Keep findings a `paw:gate:` directive covers, `*` included. Default false.
+ * @property {boolean} [approvable] - The operator can let one refused commit through. Counts only with `noDirectives`, and never for the secrets gate. Default false.
  * @property {string[]} [dependsOn] - Gate IDs that must run before this one.
  */
 export interface QualityGate {
@@ -59,6 +60,7 @@ export interface QualityGate {
   readonly everyFile?: boolean;
   readonly deletions?: boolean;
   readonly noDirectives?: boolean;
+  readonly approvable?: boolean;
   readonly dependsOn?: string[];
   check(context: GateContext): Promise<GateResult>;
 }
@@ -129,6 +131,8 @@ export interface GateStats {
  * @property {'critical' | 'warning' | 'info'} severity - Effective severity.
  * @property {GateFinding[]} findings - Individual violations.
  * @property {GateStats} stats - Execution statistics.
+ * @property {boolean} [approvable] - Set by PAW in a commit run: the operator can approve a refusal.
+ * @property {boolean} [approved] - Set by PAW in a commit run: passed by the operator's approval.
  */
 export interface GateResult {
   gate: string;
@@ -136,6 +140,8 @@ export interface GateResult {
   severity: 'critical' | 'warning' | 'info';
   findings: GateFinding[];
   stats: GateStats;
+  approvable?: boolean;
+  approved?: boolean;
 }
 
 /**

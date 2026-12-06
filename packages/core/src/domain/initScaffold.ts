@@ -102,7 +102,7 @@ const IGNORE_HEADER = '# Written by `paw init`: PAW runtime state and credential
 
 /**
  * Entries `.paw/.gitignore` must hold, relative to `.paw/`: daemon runtime
- * state, the violation store, and every environment file `isEnvFile` matches.
+ * state, the violation store, the commit approvals, and every environment file `isEnvFile` matches.
  */
 const IGNORED = [
   'daemon.token',
@@ -110,6 +110,7 @@ const IGNORED = [
   'daemon.log',
   'paw.sqlite',
   'console.endpoint.json',
+  'approvals.json',
   '*.env',
   '.env*',
 ] as const;

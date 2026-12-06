@@ -16,6 +16,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createNodeCommitApprovals } from '@paw/adapters';
 import { describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -628,6 +629,38 @@ describe('cli gates (e2e)', () => {
     writeFileSync(join(root, '.paw', 'gates', 'listing.gate.mjs'), listing, 'utf8');
     const listed = await runCliIn(root, 'gates', '--staged');
     expect(listed.stdout.match(/\S+(?= {2}seen:)/g)).toEqual(['ä.ts', 'gone.ts', 'old.ts']);
+  }, 60000);
+
+  it('lets one refused commit through once the operator approved it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'paw-approve-'));
+    git(root, 'init', '-q');
+    expect((await runCliIn(root, 'init')).code).toBe(0);
+    mkdirSync(join(root, '.paw', 'gates'), { recursive: true });
+    const firm = NO_BAD.replace("appliesTo: ['.ts'],", "appliesTo: ['.ts'], noDirectives: true, approvable: true,");
+    expect(firm).toContain('approvable');
+    writeFileSync(join(root, '.paw', 'gates', 'no-bad.gate.mjs'), firm, 'utf8');
+    writeFileSync(join(root, 'a.ts'), 'BADCODE\n', 'utf8');
+    git(root, 'add', '-A');
+    const env = envWithPawShim();
+    const commit = (): string => {
+      try {
+        gitWith(env, root, 'commit', '-q', '-m', 'x');
+        return 'committed';
+      } catch (err) {
+        const e = err as { stdout: string; stderr: string };
+        return `${e.stdout}${e.stderr}`;
+      }
+    };
+    expect(commit()).toMatch(/the user can approve this commit[^]*Agent: /);
+    const approvals = createNodeCommitApprovals(root);
+    const [request] = await approvals.list();
+    expect((await approvals.approve(request.id)).ok).toBe(true);
+    expect(commit()).toBe('committed');
+
+    writeFileSync(join(root, 'b.ts'), 'BADCODE\n', 'utf8');
+    git(root, 'add', '-A');
+    expect(commit()).toContain('the user can approve this commit');
+    expect((await approvals.list()).map(({ state }) => state)).toEqual(['open', 'used']);
   }, 60000);
 
   it('finds a secret at commit in an ignored folder and in .paw', async () => {

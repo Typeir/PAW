@@ -5,7 +5,7 @@
  * CLI verbs use. The TUI is a guided front for people learning the CLI — each
  * action prints its result and then the CLI command that does the same thing.
  * Two input modes: interactive clack prompts on a TTY; on piped stdin, action
- * ids (`doctor plan herd gates daemon config quit`) fold in order and print
+ * ids (`doctor plan herd gates approvals daemon config quit`) fold in order and print
  * plain — the path E2E drives. Excluded from unit coverage (process I/O,
  * dynamic import, prompts); the line builders it prints are covered in
  * `domain/menu.ts`.
@@ -65,6 +65,7 @@ import {
   refusalLines,
   syncLines,
   taskLines,
+  usableEntries,
   type ActionId,
   type ConfigPick,
   type ConfigSnapshot,
@@ -73,6 +74,7 @@ import {
   type MenuEntry,
   type TuiData,
 } from '../domain/menu.js';
+import { approvalsAction } from './approvals.js';
 
 const KNOWN_CONNECTORS = ['copilot-hooks', 'claude-hooks'];
 
@@ -139,20 +141,23 @@ function fakeRegistryFor(plan: SwarmPlan<unknown>): RoleRegistry {
  * Load everything read-only actions print: doctor report and dry-run herd.
  *
  * @param {string} configPath - Path to config.
- * @param {string} planPath - Path to plan.
+ * @param {string | null} planPath - Path to plan, or null when the repository has none.
  */
-async function loadData(configPath: string, planPath: string): Promise<TuiData> {
+async function loadData(configPath: string, planPath: string | null): Promise<TuiData> {
   const config = await loadConfig(configPath);
-  const plan = await loadPlan(planPath);
+  const plan = planPath === null ? null : await loadPlan(planPath);
   const doctor = runDoctor(
     config,
     buildRegistry(config, () => NOOP_PORT),
     KNOWN_CONNECTORS,
   );
-  const herd = await dispatchSwarm(plan, {
-    registry: fakeRegistryFor(plan),
-    files: createNodeFileReader(process.cwd()),
-  });
+  const herd =
+    plan === null
+      ? null
+      : await dispatchSwarm(plan, {
+          registry: fakeRegistryFor(plan),
+          files: createNodeFileReader(process.cwd()),
+        });
   return { doctor, plan, herd };
 }
 
@@ -268,16 +273,17 @@ async function runAction(
   if (id === 'doctor') {
     return doctorLines(data.doctor);
   }
-  if (id === 'plan') {
+  const { plan } = data;
+  if (id === 'plan' && plan !== null) {
     let member = 0;
-    const count = memberCount(data.plan);
+    const count = memberCount(plan);
     if (interactive && count > 1) {
       const picked = await select({
         message: 'which member?',
         options: Array.from({ length: count }, (_v, m) => ({
           value: m,
           label: `member ${m}`,
-          hint: planKey(data.plan, m),
+          hint: planKey(plan, m),
         })),
       });
       if (isCancel(picked)) {
@@ -285,7 +291,7 @@ async function runAction(
       }
       member = picked;
     }
-    return planLines(data.plan, member);
+    return planLines(plan, member);
   }
   if (id === 'herd') {
     return herdLines(data.herd);
@@ -301,6 +307,9 @@ async function runAction(
       report = await createNodeGateRunner(root).runForFiles(changedFiles(root));
     }
     return gatesLines(report);
+  }
+  if (id === 'approvals') {
+    return approvalsAction(root, interactive);
   }
   if (id === 'daemon') {
     let verb: 'status' | 'restart' | 'prune' | 'stop' = 'status';
@@ -446,18 +455,19 @@ async function configAction(doc: ConfigDocumentPort, interactive: boolean): Prom
  *
  * @param {TuiData} data - Loaded read-only data.
  * @param {string} root - Repository root.
- * @param {string} planPath - Discovered or given plan, for the intro line.
+ * @param {string | null} planPath - Discovered or given plan, for the intro line.
  */
 async function runInteractive(
   data: TuiData,
   root: string,
-  planPath: string,
+  planPath: string | null,
   menu: readonly MenuEntry[],
 ): Promise<void> {
   const colored = process.env.NO_COLOR === undefined;
+  const subject = planPath ?? 'no plan';
   intro(
     `${colored ? ansiPaint.verb('paw') : 'paw'} · ${
-      colored ? ansiPaint.concept(planPath) : planPath
+      colored ? ansiPaint.concept(subject) : subject
     }`,
   );
   for (;;) {
@@ -541,7 +551,8 @@ function discoverPlan(root: string): string | null {
 /**
  * TUI entrypoint. With no arguments it works like the other verbs: config from
  * `.paw/config.json` under the working directory, plan the first `.swarm.mjs`
- * found in the tree. Explicit arguments override either.
+ * found in the tree; without one the menu has no `plan` and `herd`. Explicit
+ * arguments override either.
  */
 async function main(): Promise<void> {
   const [configArg, planArg] = process.argv.slice(2);
@@ -554,15 +565,9 @@ async function main(): Promise<void> {
     );
   }
   const planPath = planArg ?? discoverPlan(cwd);
-  if (planPath === null) {
-    throw new Error(
-      'no .swarm.mjs plan found under this directory — ' +
-        'pass one: usage: paw tui [config.json] [plan.swarm.mjs]',
-    );
-  }
   const data = await loadData(configPath, planPath);
   const opened = await openRepoWorkModel(cwd);
-  const menu = menuFor(opened.enabled && opened.installed);
+  const menu = usableEntries(menuFor(opened.enabled && opened.installed), data.plan !== null);
   if (process.stdin.isTTY) {
     await runInteractive(data, cwd, planPath, menu);
   } else {

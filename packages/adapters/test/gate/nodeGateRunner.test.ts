@@ -275,7 +275,10 @@ describe('createNodeGateRunner declarations', () => {
    * @param deleted - Paths the index deletes; omit for a run outside a commit.
    */
   const run = async (proj: string, files: string[], deleted?: string[]): Promise<string[]> => {
-    const report = await createNodeGateRunner(proj).runForFiles(files, deleted);
+    const report = await createNodeGateRunner(proj).runForFiles(
+      files,
+      deleted && { deleted, approved: new Set() },
+    );
     return report.gates.flatMap((g) => g.findings.map((f) => `${g.gate} ${f.file} ${f.message}`));
   };
 
@@ -300,6 +303,26 @@ describe('createNodeGateRunner declarations', () => {
   it('drops a directive only for the gate that refuses directives', async () => {
     const proj = project('decl-directive', { firm: echo('firm', 'everyFile: true, noDirectives: true,'), soft: echo('soft', 'everyFile: true,') });
     expect(await run(proj, ['src/ignored.ts'])).toEqual(['firm src/ignored.ts readable edited']);
+  });
+
+  it('passes an approved gate that can be approved, and only in a commit run', async () => {
+    const firm = 'noDirectives: true, approvable: true,';
+    const proj = project('decl-approved', {
+      a: echo('a', firm),
+      b: echo('b', firm),
+      c: echo('c'),
+      secrets: echo('secrets', firm),
+    });
+    const runner = createNodeGateRunner(proj);
+    const states = async (commit?: Parameters<typeof runner.runForFiles>[1]): Promise<unknown[]> =>
+      (await runner.runForFiles(['src/plain.ts'], commit)).gates.map((g) => [g.gate, g.passed, g.approvable]);
+    expect(await states({ deleted: [], approved: new Set(['a', 'c', 'secrets']) })).toEqual([
+      ['a', true, true],
+      ['b', false, true],
+      ['c', false, undefined],
+      ['secrets', false, undefined],
+    ]);
+    expect((await states()).map((row) => (row as unknown[])[2])).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('gives staged deletions only to a gate that asks, whatever git ignores now', async () => {

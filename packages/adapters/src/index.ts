@@ -18,6 +18,7 @@ export { createNodeRecentRoutes } from './console/nodeRecentRoutes.js';
 export { createNodeFileReader, resolveInRoot } from './file/nodeFileReader.js';
 export { createGateCache } from './gate/gateCache.js';
 export { createNodeGateRunner } from './gate/nodeGateRunner.js';
+export { createNodeCommitApprovals } from './gate/nodeCommitApprovals.js';
 export { createNodeFs } from './file/nodeFs.js';
 export { createNodeFileTree } from './file/nodeFileTree.js';
 export { createNodePawIgnore } from './file/nodePawIgnore.js';

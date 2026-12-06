@@ -95,12 +95,12 @@ export interface ConfigSnapshot {
  *
  * @interface TuiData
  * @property {DoctorReport} doctor - Unified doctor report.
- * @property {SwarmPlan<unknown>} plan - Loaded swarm plan.
+ * @property {SwarmPlan<unknown> | null} plan - Loaded swarm plan, or null when the repository has none.
  * @property {DispatchResult | null} herd - Dispatch result, or null before release.
  */
 export interface TuiData {
   readonly doctor: DoctorReport;
-  readonly plan: SwarmPlan<unknown>;
+  readonly plan: SwarmPlan<unknown> | null;
   readonly herd: DispatchResult | null;
 }
 
@@ -112,6 +112,7 @@ export type ActionId =
   | 'plan'
   | 'herd'
   | 'gates'
+  | 'approvals'
   | 'daemon'
   | 'config'
   | 'connectors'
@@ -127,13 +128,24 @@ export type ActionId =
  * @property {ActionId} id - Action id; batch token.
  * @property {string} label - What the picker shows.
  * @property {string} hint - One-line description under the label.
- * @property {string | null} cli - CLI command that does the same thing; the line each action prints so the menu teaches the verb. Null for quit.
+ * @property {string | null} cli - CLI command that does the same thing; the line each action prints so the menu teaches the verb. Null for quit and for approvals, which only the operator's answer here gives.
  */
 export interface MenuEntry {
   readonly id: ActionId;
   readonly label: string;
   readonly hint: string;
   readonly cli: string | null;
+}
+
+/**
+ * Entries a repository can use; `plan` and `herd` need a plan.
+ *
+ * @param {readonly MenuEntry[]} menu - Entries, menu order.
+ * @param {boolean} hasPlan - Whether a plan is loaded.
+ * @returns {readonly MenuEntry[]} Usable entries, same order.
+ */
+export function usableEntries(menu: readonly MenuEntry[], hasPlan: boolean): readonly MenuEntry[] {
+  return menu.filter(({ id }) => hasPlan || (id !== 'plan' && id !== 'herd'));
 }
 
 /**
@@ -163,6 +175,12 @@ export const MENU: readonly MenuEntry[] = [
     label: 'gates',
     hint: 'run the quality gates on working-tree changes',
     cli: 'paw gates',
+  },
+  {
+    id: 'approvals',
+    label: 'approvals',
+    hint: 'let one commit pass a gate that refused it',
+    cli: null,
   },
   {
     id: 'daemon',

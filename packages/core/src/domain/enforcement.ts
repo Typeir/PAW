@@ -92,7 +92,7 @@ export function decidePreToolUse(i: PreToolInput): Decision {
       kind: 'deny',
       reason:
         `Protected, agents may not edit: ${i.protectedPaths.join(', ')} ` +
-        `(protectedPaths in .paw/config.json). Do not change it another way, such as ` +
+        `(always, or by protectedPaths in .paw/config.json). Do not change it another way, such as ` +
         `with a shell command. Tell the user what you wanted to change and why.`,
     };
   }

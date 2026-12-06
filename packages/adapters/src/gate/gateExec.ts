@@ -27,11 +27,23 @@ import type {
   QualityGate,
 } from '@paw/core';
 
-import { applyIgnores, GATE_ERROR_RULE, SECRETS_GATE_ID } from '@paw/core';
+import { applyIgnores, GATE_ERROR_RULE, SECRETS_GATE_ID, withApproval } from '@paw/core';
 import { gitIgnored } from '../file/nodeGitIgnored.js';
 import { createNodePawIgnore } from '../file/nodePawIgnore.js';
 
 export { GATE_FILE } from '@paw/core';
+
+/**
+ * What a run over the index knows beyond the changed paths.
+ *
+ * @interface CommitRun
+ * @property {readonly string[]} deleted - Paths the index deletes, `/`-separated.
+ * @property {ReadonlySet<string>} approved - Ids of the gates the operator approved for the staged content.
+ */
+export interface CommitRun {
+  readonly deleted: readonly string[];
+  readonly approved: ReadonlySet<string>;
+}
 
 /**
  * Build single-file context gate get, scoped to edited paths.
@@ -236,17 +248,17 @@ function assemble(
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Edited paths relative to root.
  * @param {readonly QualityGate[]} gates - Gates to run.
- * @param {readonly string[]} [stagedDeletions] - Paths the index deletes, `/`-separated; given when the run covers the index.
+ * @param {CommitRun} [commit] - Given when the run covers the index.
  * @returns {Promise<HealthReport>} Report.
  */
 export async function executeGates(
   rootDir: string,
   relativePaths: readonly string[],
   gates: readonly QualityGate[],
-  stagedDeletions?: readonly string[],
+  commit?: CommitRun,
 ): Promise<HealthReport> {
   const given = relativePaths.map((file) => file.replace(/\\/g, '/'));
-  const deleted = stagedDeletions && new Set(stagedDeletions);
+  const deleted = commit && new Set(commit.deleted);
   const withDeletions = [...given, ...(deleted ?? [])];
   const isPawIgnored = createNodePawIgnore(rootDir);
   const pawSkips: IgnoredPaths = (paths) => new Set(paths.filter((file) => isPawIgnored(file)));
@@ -267,7 +279,8 @@ export async function executeGates(
           )
         : general;
     scope.paths.forEach((file) => seen.add(file));
-    results.push(await runGate(gate, scope));
+    const result = await runGate(gate, scope);
+    results.push(commit ? withApproval(gate, result, commit.approved) : result);
   }
   return assemble(results, withDeletions.filter((file) => seen.has(file)));
 }

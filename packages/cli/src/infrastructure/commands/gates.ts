@@ -1,7 +1,7 @@
 /**
  * PAW CLI — gates command.
  *
- * @fileoverview `paw gates` run repo quality gates, diff-scoped. Default to working-tree change set (unstaged + staged + untracked); `--staged` narrow to index for pre-commit check, paths the commit deletes included. Both feed `@paw/adapters` node runner pawd use on hook.
+ * @fileoverview `paw gates` run repo quality gates, diff-scoped. Default to working-tree change set (unstaged + staged + untracked); `--staged` narrow to index for pre-commit check, paths the commit deletes included. A staged run also asks for, and uses up, the operator's approval of one commit. Both feed `@paw/adapters` node runner pawd use on hook.
  *
  * @module @paw/cli/infrastructure/commands/gates
  * @version 0.0.0
@@ -10,7 +10,9 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { createNodeGateRunner } from '@paw/adapters';
+import { createNodeCommitApprovals, createNodeGateRunner } from '@paw/adapters';
+import type { CommitSettlement, HealthReport } from '@paw/core';
+import { approvalLines } from '../../domain/approvalText.js';
 import { parseArgs } from '../../domain/context.js';
 import { formatGateReport } from '../../domain/format.js';
 
@@ -67,6 +69,25 @@ function resolveFiles(root: string, scope: 'changed' | 'staged'): GatedFiles {
 }
 
 /**
+ * Run the gates over the index, with the operator's approvals of the staged content, and record the outcome.
+ *
+ * @param {string} root - repository root.
+ * @param {readonly string[]} files - staged paths.
+ * @param {readonly string[]} deleted - paths the index deletes.
+ * @returns {Promise<{ report: HealthReport; settled: CommitSettlement }>} report, and the requests and uses recorded.
+ */
+async function runCommitGates(
+  root: string,
+  files: readonly string[],
+  deleted: readonly string[],
+): Promise<{ report: HealthReport; settled: CommitSettlement }> {
+  const approvals = createNodeCommitApprovals(root);
+  const approved = await approvals.approvedGates();
+  const report = await createNodeGateRunner(root).runForFiles(files, { deleted, approved });
+  return { report, settled: await approvals.settle(report) };
+}
+
+/**
  * Run `gates` subcommand.
  *
  * @param {string[]} rest - words after `gates`.
@@ -85,7 +106,12 @@ export async function runGates(
     print([`gates: nothing ${scope} to check`]);
     return 0;
   }
-  const report = await createNodeGateRunner(root).runForFiles(files, deleted);
-  print(formatGateReport(report));
+  if (deleted === undefined) {
+    const report = await createNodeGateRunner(root).runForFiles(files);
+    print(formatGateReport(report));
+    return report.overall === 'PASS' ? 0 : 1;
+  }
+  const { report, settled } = await runCommitGates(root, files, deleted);
+  print([...formatGateReport(report), ...approvalLines(settled)]);
   return report.overall === 'PASS' ? 0 : 1;
 }
