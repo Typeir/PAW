@@ -2,7 +2,9 @@
  * PAW Hook Payload Readers
  *
  * @fileoverview Field readers every hook connector share. Hosts name the same
- * things differently and in both casings; these read them. Command text feeds
+ * things differently and in both casings; these read them. A tool may name
+ * several files: in nested edits, in lists, or in the header lines of a patch,
+ * which some hosts send as a bare string instead of arguments. Command text feeds
  * {@link envMatch} only, never `targetPaths`, so a shell word is never taken
  * for a file the enforcement loop tracks.
  *
@@ -20,9 +22,40 @@ import { isEnvFile } from '@paw/core';
 const ARG_SOURCES = ['toolInput', 'tool_input', 'toolArgs'] as const;
 
 /**
- * Argument keys that carry one file path.
+ * Argument keys that carry one file path, at any depth.
  */
-const PATH_KEYS = ['path', 'filePath', 'file_path', 'notebookPath', 'notebook_path'] as const;
+const PATH_KEYS: ReadonlySet<string> = new Set([
+  'path',
+  'filePath',
+  'file_path',
+  'dirPath',
+  'notebookPath',
+  'notebook_path',
+  'oldPath',
+  'old_path',
+  'newPath',
+  'new_path',
+]);
+
+/**
+ * Argument keys that carry a list of file paths.
+ */
+const PATH_LIST_KEYS: ReadonlySet<string> = new Set(['paths', 'files', 'filePaths', 'file_paths']);
+
+/**
+ * Argument keys that carry patch text.
+ */
+const PATCH_KEYS: ReadonlySet<string> = new Set(['input', 'patch']);
+
+/**
+ * Patch header line that names a file: added, updated, deleted, or renamed to.
+ */
+const PATCH_FILE = /^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to):[ \t]*(.*\S)/gm;
+
+/**
+ * Scheme of a file URI.
+ */
+const FILE_SCHEME = 'file://';
 
 /**
  * Argument keys that carry shell command text.
@@ -93,22 +126,89 @@ function normalise(path: string): string {
 }
 
 /**
+ * Decode percent escapes.
+ *
+ * @param {string} text - URI text.
+ * @returns {string} Decoded text, or the text itself when an escape is malformed.
+ */
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Path a file URI names.
+ *
+ * @param {string} uri - URI text.
+ * @returns {string[]} The path; empty for another scheme.
+ */
+function uriPath(uri: string): string[] {
+  return uri.startsWith(FILE_SCHEME)
+    ? [decoded(uri.slice(FILE_SCHEME.length)).replace(/^\/(?=[A-Za-z]:)/, '')]
+    : [];
+}
+
+/**
+ * Files a patch names in its header lines.
+ *
+ * @param {string} text - Patch text.
+ * @returns {string[]} The paths, rename targets included; empty when the text is no patch.
+ */
+function patchPaths(text: string): string[] {
+  return [...text.matchAll(PATCH_FILE)].map((match) => match[1]);
+}
+
+/**
+ * Paths one argument string carries under its key.
+ *
+ * @param {string} key - Argument key.
+ * @param {string} value - Argument value.
+ * @returns {string[]} The paths; empty for a key that carries none.
+ */
+function pathsOfField(key: string, value: string): string[] {
+  if (PATCH_KEYS.has(key)) {
+    return patchPaths(value);
+  }
+  if (key === 'uri') {
+    return uriPath(value);
+  }
+  return PATH_KEYS.has(key) || PATH_LIST_KEYS.has(key) ? [value] : [];
+}
+
+/**
+ * Collect the paths of an argument value, nested objects and lists included.
+ *
+ * @param {string} key - Key the value stands under; list items keep their list's key.
+ * @param {unknown} value - Argument value.
+ * @returns {string[]} The paths as given.
+ */
+function collectPaths(key: string, value: unknown): string[] {
+  if (typeof value === 'string') {
+    return pathsOfField(key, value);
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => collectPaths(key, item));
+  }
+  return typeof value === 'object' && value !== null
+    ? Object.entries(value).flatMap(([name, field]) => collectPaths(name, field))
+    : [];
+}
+
+/**
  * Extract file paths the payload reference, normalised and deduped.
  *
  * @param {Record<string, unknown>} raw - The hook payload.
  * @returns {string[]} The referenced paths.
  */
 export function extractPaths(raw: Record<string, unknown>): string[] {
-  const paths: string[] = [];
-  for (const args of argRecords(raw)) {
-    for (const key of PATH_KEYS) {
-      const value = args[key];
-      if (typeof value === 'string') {
-        paths.push(normalise(value));
-      }
-    }
-  }
-  return [...new Set(paths)];
+  const paths = ARG_SOURCES.flatMap((source) => {
+    const value = raw[source];
+    return collectPaths('patch', asArgs(value) ?? value);
+  });
+  return [...new Set(paths.map(normalise))];
 }
 
 /**
