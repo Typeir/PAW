@@ -24,7 +24,8 @@ host's native payload into a canonical `PawEvent`; `handleEvent` routes it. Thre
 ```
 
 That cycle is the product. `tool.post` judges an edit against the repo's gates and records what
-failed; the next `tool.pre` reads that record and decides. Enforcement is a feedback loop across two
+failed; the next `tool.pre` reads that record and decides. Before it denies, `tool.pre` runs the gates
+again on the violated files and drops what no longer fails. Enforcement is a feedback loop across two
 hook events, not a check inside one.
 
 **It fails open.** `paw hook` is a thin stdin/stdout client of the daemon; if `pawd` is down or
@@ -205,19 +206,66 @@ repository. Do not report "unverified" for anything a scratch repository can sho
 ## Ignoring files and findings
 
 `paw gates`, the TUI, and pawd share one implementation: `pawIgnoreMatcher` and `applyIgnores` in
-core, called from `executeGates` in `@paw/adapters`. pawd also uses the matcher for `tool.pre`.
+core, called from `executeGates` in `@paw/adapters`. pawd also uses the matcher for `tool.pre` and
+for linters.
 
 - **`.pawignore`** at the repository root: one glob per line, `#` comments. A line that matches a
   directory covers everything below it, so `dir`, `dir/`, and `dir/*` all cover nested files. A name
   without an inner `/` matches at any depth; a pattern with one is anchored at the root. `!` is not
   supported. `.paw`, `.git`, `node_modules`, `dist`, `coverage`, and `.next` are always skipped.
-- An ignored file reaches no gate or linter, yields no findings, and its recorded violations stop
-  blocking.
+- An ignored file reaches no linter and no gate except the secrets gate. Its recorded violations stop
+  blocking, unless the secrets gate still reports them.
+- **The secrets gate** is the gate with id `secrets`. `.pawignore` and the built-in skips do not apply
+  to it: it gets every given file that git does not ignore, tracked files in `.paw/` included. A file
+  that is tracked or staged is never git-ignored. Files in a submodule follow the submodule's rules.
+  Where git gives no answer, the built-in skips apply.
 - **Directives** in a block, MDX, or HTML comment: `paw:gate:{id}[:{rule}] ignore` for the whole
   file, `ignore-nextline` for the next line. `*` matches any gate or rule. They apply to gate
-  findings, not linter findings, and never to `gate-error`.
-- **No gate is exempt.** Both forms silence a secrets gate, as they did before 5.0. The `.env` denial
-  in `tool.pre` is not a gate and is not affected.
+  findings, not linter findings, and never to `gate-error`. They work for the secrets gate too.
+- The `.env` denial in `tool.pre` is not a gate and is not affected by either form.
+
+## Sessions and violations
+
+A violation belongs to the session that raised it, or to the project when it has no session id. A
+session sees its own rows and the project's.
+
+- **`escalateViolations`** in `.paw/config.json`, boolean, default `false`. When `true`, the end of a
+  session escalates its unresolved blocking violations: they also block every other session. `paw sync`
+  keeps the value and never adds the key. `paw doctor` refuses a value that is not a boolean; pawd logs
+  it to `.paw/daemon.log` and treats it as `false`.
+- **Turning it off** releases escalated violations at the next tool call, without a restart. Nothing is
+  deleted: the row keeps its session, and still blocks that session if it is resumed. **Turning it on
+  again** makes the rows that are still unresolved block every session again; the recheck below clears
+  the ones fixed in between. Violations of sessions that ended while it was off do not escalate.
+- Indirect-fix violations, linter findings included, do not escalate. They never block, so nothing
+  would recheck them.
+- A project-scoped or escalated violation clears when any session's edit passes the gates, or at the
+  recheck before a deny: the file was fixed, deleted, or ignored outside a session. A gate that throws
+  clears nothing. `paw violations prune` clears by hand.
+- Every session end, switch on or off, deletes violations resolved more than 30 days ago
+  (`RESOLVED_RETENTION_DAYS`).
+- pawd takes over a pre-5.0 `.paw/paw.sqlite` when it opens it: the old table stays as `violations_pre5`,
+  its rows are copied. A 5.0 table without the `escalated` column gets it.
+
+### What ends a session
+
+The end of a turn never does. `Stop` and `agentStop` are no PAW events, so they need no hook entry.
+
+| Host | Session end | Hook entry |
+| ---- | ----------- | ---------- |
+| Claude Code | `SessionEnd`, any reason | `SessionEnd` runs `paw hook --claude session.end` |
+| Copilot harness: Copilot CLI, Copilot app, VS Code "Copilot" sessions | `SessionEnd` with reason `user_exit` | `SessionEnd` runs `paw hook --copilot session.end` |
+| VS Code "Local" harness, deprecated | none; the host has no such event | none; its violations never escalate |
+| Herd sessions (SDK connector) | none | none |
+
+- Copilot event names: a PascalCase key (`SessionEnd`) gets snake_case fields and Claude-style tool
+  names, a camelCase key (`sessionEnd`) gets camelCase fields. PAW reads both. Use one spelling for the
+  whole `hooks.json`.
+- Copilot `reason` is `complete`, `error`, `abort`, `timeout`, or `user_exit`. GitHub documents all five
+  as a session end. Observed on 2026-12-06: `@github/copilot-sdk` 1.0.27, the runtime behind VS Code's
+  agent host, sends one `SessionEnd` with `user_exit` when the session closes. The runtime 1.0.73 inside
+  VS Code's Copilot Chat extension sends `complete` after every turn and nothing when the session closes.
+  So only `user_exit` counts. A one-shot run that ends with `complete` escalates nothing.
 
 ## Conventions
 
