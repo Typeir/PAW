@@ -225,6 +225,7 @@ export {
   connectorRoster,
   enabledConnectorIds,
   knownConnector,
+  unknownConnectorIds,
 } from './domain/connectors.js';
 export type {
   ConnectorEntry,

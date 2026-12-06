@@ -4,7 +4,8 @@
  * @fileoverview Cover the baked-in catalogue, enabled-state resolution over a
  * config document (unknown and non-string entries dropped), the roster rows,
  * and the enable/disable config edits: unknown ids refused, enabling
- * idempotent, disabling absent ids a no-op.
+ * idempotent, disabling absent ids a no-op, and the declared ids the
+ * catalogue does not hold.
  *
  * @module @paw/core/test/domain/connectors
  */
@@ -15,6 +16,7 @@ import {
   connectorRoster,
   enabledConnectorIds,
   knownConnector,
+  unknownConnectorIds,
 } from '../../src/domain/connectors.js';
 import { disableConnector, enableConnector } from '../../src/application/configBinding.js';
 
@@ -51,6 +53,22 @@ describe('enabledConnectorIds', () => {
   });
 });
 
+describe('unknownConnectorIds', () => {
+  it('returns declared ids the catalogue does not hold, in declaration order, each once', () => {
+    expect(unknownConnectorIds({ connectors: ['taiga', 'tsc', 'jenkins', 'taiga', 7] })).toEqual([
+      'taiga',
+      'jenkins',
+    ]);
+  });
+
+  it('returns nothing for known ids, a missing array, and the legacy singular field', () => {
+    expect(unknownConnectorIds({ connectors: ['tsc', 'claude-hooks'] })).toEqual([]);
+    expect(unknownConnectorIds({})).toEqual([]);
+    expect(unknownConnectorIds({ connectors: 'taiga' })).toEqual([]);
+    expect(unknownConnectorIds({ connector: 'taiga' })).toEqual([]);
+  });
+});
+
 describe('connectorRoster', () => {
   it('marks enabled entries against the config', () => {
     const roster = connectorRoster({ connectors: ['tsc'] });
@@ -75,6 +93,11 @@ describe('enableConnector / disableConnector', () => {
     const off = disableConnector({ connectors: ['tsc', 'eslint'], roles: { a: 'b' } }, 'tsc');
     expect(off).toMatchObject({ ok: true, config: { connectors: ['eslint'], roles: { a: 'b' } } });
     expect(disableConnector({}, 'tsc')).toMatchObject({ ok: true, config: { connectors: [] } });
+  });
+
+  it('removes an id the catalogue does not hold when it is disabled', () => {
+    const off = disableConnector({ connectors: ['tsc', 'taiga'] }, 'taiga');
+    expect(off).toMatchObject({ ok: true, config: { connectors: ['tsc'] } });
   });
 
   it('clears the legacy field too, so a disabled host bridge stays disabled', () => {

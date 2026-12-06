@@ -2,7 +2,8 @@
  * PAW Doctor Service Tests
  *
  * @fileoverview Test combined verdict. Clean install, config problem, blocking
- * role, stray binding, both at once. Cover `doctor.ts` to 100%.
+ * role, stray binding, unknown connector, leftover modules key, both at
+ * once. Cover `doctor.ts` to 100%.
  *
  * @module @paw/core/test/application/doctor
  * @version 0.0.0
@@ -92,6 +93,45 @@ describe('runDoctor', () => {
           'role "review.judge" is not a PAW role; remove the binding with paw config unbind review.judge',
       },
     ]);
+  });
+
+  it('names each declared connector the catalogue does not hold, with the verb that removes it', () => {
+    const rep = runDoctor(
+      { ...goodConfig, connectors: ['tsc', 'taiga', 'openproject'] },
+      boundRegistry,
+      KNOWN,
+    );
+    expect(rep.ok).toBe(false);
+    expect(rep.config).toEqual([
+      {
+        field: 'connectors.taiga',
+        message: 'unknown connector "taiga"; remove it with paw connectors disable taiga',
+      },
+      {
+        field: 'connectors.openproject',
+        message: 'unknown connector "openproject"; remove it with paw connectors disable openproject',
+      },
+    ]);
+  });
+
+  it('reports a leftover modules key after the unknown connectors, even when it is empty', () => {
+    const rep = runDoctor(
+      { ...goodConfig, connectors: ['rally'], modules: [] },
+      boundRegistry,
+      KNOWN,
+    );
+    expect(rep.ok).toBe(false);
+    expect(rep.config.map((problem) => problem.field)).toEqual(['connectors.rally', 'modules']);
+    expect(rep.config[1].message).toBe(
+      'this PAW has no modules; delete the "modules" key from the config file',
+    );
+  });
+
+  it('reports only the root problem for a config that is not an object', () => {
+    expect(runDoctor(null, boundRegistry, KNOWN).config).toEqual([
+      { field: '(root)', message: 'config must be an object' },
+    ]);
+    expect(runDoctor('modules', boundRegistry, KNOWN).config).toHaveLength(1);
   });
 
   it('reports both a config problem and a role problem together', () => {

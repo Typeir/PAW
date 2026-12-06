@@ -88,6 +88,21 @@ export function enabledConnectorIds(config: ConfigDocument): string[] {
 }
 
 /**
+ * Connector ids the config `connectors` array declares that the catalogue does
+ * not hold. Non-string entries and the legacy singular `connector` field are
+ * not read.
+ *
+ * @param {ConfigDocument} config - The config document.
+ * @returns {string[]} Unknown ids, declaration order, each once.
+ */
+export function unknownConnectorIds(config: ConfigDocument): string[] {
+  const declared = Array.isArray(config.connectors) ? config.connectors : [];
+  return [
+    ...new Set(declared.filter((id): id is string => typeof id === 'string' && !KNOWN.has(id))),
+  ];
+}
+
+/**
  * One roster row: a catalogue entry with its enabled state.
  *
  * @interface ConnectorRosterRow
