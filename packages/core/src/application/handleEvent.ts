@@ -70,15 +70,13 @@ export async function handleEvent(
   const rel = deps.toRelative ?? ((p: string) => p);
   switch (event.type) {
     case 'tool.pre': {
-      const targetPaths = event.targetPaths.map(rel);
-      const ignoredPaths = new Set(targetPaths.filter((p) => deps.isIgnored(p)));
       const req: CheckToolRequest = {
         sessionId: event.sessionId,
         toolName: event.toolName,
-        targetPaths,
+        targetPaths: event.targetPaths.map(rel),
         envMatch: event.envMatch,
         exemptTools: deps.exemptTools,
-        ignoredPaths,
+        isIgnored: deps.isIgnored,
       };
       return decisionToResponse(await checkTool(deps.store, req));
     }

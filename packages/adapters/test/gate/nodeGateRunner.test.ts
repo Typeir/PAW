@@ -132,6 +132,63 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+describe('createNodeGateRunner ignores', () => {
+  const SCANS_ALL = `export const gate = {
+  id: 'secrets', name: 'Secrets', port: 'custom', severity: 'critical', appliesTo: ['.ts'],
+  async check() {
+    const findings = ['src/gen/deep/a.ts', 'src/b.ts', 'src/gone.ts'].map((file) => ({ file, line: 2, rule: 'leak', message: 'm' }));
+    return { gate: 'secrets', passed: false, severity: 'critical', findings };
+  },
+};
+`;
+
+  /**
+   * Write a project whose gate reports three files whatever it is given.
+   *
+   * @param name - Project directory name.
+   * @param body - Text of `src/b.ts`.
+   */
+  const project = (name: string, body: string): string => {
+    const proj = path.join(root, name);
+    gate(proj, 'secrets.gate.mjs', SCANS_ALL);
+    gate(proj, 'no-bad.gate.mjs', NO_BAD);
+    src(proj, 'b.ts', body);
+    mkdirSync(path.join(proj, 'src', 'gen', 'deep'), { recursive: true });
+    writeFileSync(path.join(proj, 'src', 'gen', 'deep', 'a.ts'), 'BADCODE');
+    writeFileSync(path.join(proj, '.pawignore'), '# generated\nsrc/gen/*\n');
+    return proj;
+  };
+
+  /**
+   * Files the gates report for both source files of a project.
+   *
+   * @param proj - Absolute project root.
+   */
+  const reported = async (proj: string): Promise<string[]> => {
+    const report = await createNodeGateRunner(proj).runForFiles(['src/gen/deep/a.ts', 'src/b.ts']);
+    expect(report.changedFiles).toEqual(['src/b.ts']);
+    return report.gates.flatMap((g) => g.findings.map((f) => `${g.gate}:${f.file}`));
+  };
+
+  it('drops ignored files, and keeps findings on other files and on missing ones', async () => {
+    expect(await reported(project('ign-file', '\nBADCODE'))).toEqual([
+      'no-bad:src/b.ts',
+      'secrets:src/b.ts',
+      'secrets:src/gone.ts',
+    ]);
+  });
+
+  it('applies a directive to its own gate only', async () => {
+    const proj = project('ign-gate', '/* paw:gate:secrets:leak ignore-nextline */\nBADCODE');
+    expect(await reported(proj)).toEqual(['no-bad:src/b.ts', 'secrets:src/gone.ts']);
+  });
+
+  it('silences every gate with the wildcard, a secrets gate included', async () => {
+    const proj = project('ign-all', '/* paw:gate:* ignore */\nBADCODE');
+    expect(await reported(proj)).toEqual(['secrets:src/gone.ts']);
+  });
+});
+
 describe('createNodeGateRunner', () => {
   it('passes a clean file across every gate', async () => {
     const report = await createNodeGateRunner(path.join(root, 'main')).runForFiles(['src/clean.ts']);

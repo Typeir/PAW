@@ -118,7 +118,7 @@ function formatFindings(findings: readonly GateFinding[]): string {
  * @returns {Promise<PawResponse>} `block` with findings, or `noop` when clean.
  *
  * @description
- * Ignored paths skipped. Clear each gated file stale violations first,
+ * Ignored paths not gated; their stale violations cleared. Clear each gated file stale violations first,
  * then record critical gate findings and any linter findings, and return
  * `block`; clean run record nothing and return `noop`. Only critical gate
  * findings decide the block — linter findings are deferred, so a run whose
@@ -129,7 +129,11 @@ export async function checkEdit(
   deps: CheckEditDeps,
   event: ToolPostEvent,
 ): Promise<PawResponse> {
-  const paths = event.editedPaths.filter((p) => !deps.isIgnored(p));
+  const ignored = event.editedPaths.filter((p) => deps.isIgnored(p));
+  for (const p of ignored) {
+    await deps.store.resolveForFile(p, event.sessionId);
+  }
+  const paths = event.editedPaths.filter((p) => !ignored.includes(p));
   if (paths.length === 0) {
     return { kind: 'noop' };
   }

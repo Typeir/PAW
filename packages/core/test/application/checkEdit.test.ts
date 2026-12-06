@@ -114,13 +114,14 @@ describe('checkEdit — nothing to gate', () => {
     expect(store.resolved).toHaveLength(0);
   });
 
-  it('is a no-op when every edited path is pawignored', async () => {
+  it('gates nothing when every edited path is pawignored, and clears its stale violations', async () => {
     const store = fakeStore();
     const r = await checkEdit(
       { store: store.port, gates: runnerOf([]), isIgnored: () => true },
       event(['.paw/config.json']),
     );
     expect(r).toEqual({ kind: 'noop' });
+    expect(store.resolved).toEqual([{ path: '.paw/config.json', sessionId: 'sess-1' }]);
   });
 });
 

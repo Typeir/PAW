@@ -47,7 +47,7 @@ const req = (over: Partial<CheckToolRequest> = {}): CheckToolRequest => ({
   targetPaths: ['src/b.ts'],
   envMatch: null,
   exemptTools: new Set(['read_file']),
-  ignoredPaths: new Set<string>(),
+  isIgnored: () => false,
   ...over,
 });
 
@@ -66,5 +66,13 @@ describe('checkTool', () => {
     const d = await checkTool(store, req({ targetPaths: ['src/b.ts'] }));
     expect(d.kind).toBe('deny');
     if (d.kind === 'deny') expect(d.reason).toContain('src/a.ts');
+  });
+
+  it('does not count a violation on a file that is now ignored', async () => {
+    const store = fakeStore([
+      { id: 1, filePath: 'gen/a.ts', rule: 'jsdoc', message: 'missing', indirectFix: false },
+    ]);
+    const d = await checkTool(store, req({ isIgnored: (path) => path.startsWith('gen/') }));
+    expect(d).toEqual({ kind: 'allow' });
   });
 });

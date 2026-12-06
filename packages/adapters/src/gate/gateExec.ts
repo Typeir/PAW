@@ -4,7 +4,8 @@
  * @fileoverview Gate-run shared by cold {@link module:@paw/adapters/gate/nodeGateRunner}
  * and warm {@link module:@paw/adapters/gate/gateCache}. Build single-file
  * {@link GateContext}, run each gate (catch throw as critical
- * `gate-error`), assemble {@link HealthReport}. Gate-module loading —
+ * `gate-error`), assemble {@link HealthReport}. `.pawignore`d files reach no
+ * gate; findings the repo ignores are dropped by {@link applyIgnores}. Gate-module loading —
  * import-per-call vs cache with mtime-invalidation — stay with each loader.
  * Downstream steps live here.
  *
@@ -23,6 +24,9 @@ import type {
   HealthReport,
   QualityGate,
 } from '@paw/core';
+
+import { applyIgnores } from '@paw/core';
+import { createNodePawIgnore } from '../file/nodePawIgnore.js';
 
 export { GATE_FILE } from '@paw/core';
 
@@ -81,21 +85,26 @@ function singleFileContext(
 }
 
 /**
- * Run one gate. Derive `passed` from its findings; contain any throw as
- * critical `gate-error`.
+ * Run one gate. Derive `passed` from the findings left after ignores; contain
+ * any throw as critical `gate-error`, which no directive suppresses.
  *
  * @param {QualityGate} gate - Gate to run.
  * @param {GateContext} context - Shared context.
+ * @param {(path: string) => boolean} isIgnored - True when a repo-relative path is ignored.
  * @returns {Promise<GateResult>} Gate's result.
  */
 async function runGate(
   gate: QualityGate,
   context: GateContext,
+  isIgnored: (path: string) => boolean,
 ): Promise<GateResult> {
   const start = performance.now();
   try {
     const result = await gate.check(context);
-    const findings = result.findings ?? [];
+    const findings = await applyIgnores(gate.id, result.findings ?? [], {
+      isIgnored,
+      readFile: (path) => context.readFile(path),
+    });
     return {
       gate: gate.id,
       passed: findings.length === 0,
@@ -159,7 +168,7 @@ function assemble(
 
 /**
  * Run already-loaded gates against edited files, assemble report.
- * Shared by both loaders.
+ * Shared by both loaders. `.pawignore`d files are left out.
  *
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Edited paths relative to root.
@@ -171,10 +180,12 @@ export async function executeGates(
   relativePaths: readonly string[],
   gates: readonly QualityGate[],
 ): Promise<HealthReport> {
-  const context = singleFileContext(rootDir, relativePaths);
+  const isIgnored = createNodePawIgnore(rootDir);
+  const gated = relativePaths.filter((path) => !isIgnored(path));
+  const context = singleFileContext(rootDir, gated);
   const results: GateResult[] = [];
   for (const gate of gates) {
-    results.push(await runGate(gate, context));
+    results.push(await runGate(gate, context, isIgnored));
   }
-  return assemble(results, relativePaths);
+  return assemble(results, gated);
 }

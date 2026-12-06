@@ -202,6 +202,23 @@ repository. Do not report "unverified" for anything a scratch repository can sho
 - `.paw/healthCheckTypes.ts` holds the gate types a consumer's gates import. It belongs to the
   consumer and is tracked there: `.paw/.gitignore` must not list it and the prune must not remove it.
 
+## Ignoring files and findings
+
+`paw gates`, the TUI, and pawd share one implementation: `pawIgnoreMatcher` and `applyIgnores` in
+core, called from `executeGates` in `@paw/adapters`. pawd also uses the matcher for `tool.pre`.
+
+- **`.pawignore`** at the repository root: one glob per line, `#` comments. A line that matches a
+  directory covers everything below it, so `dir`, `dir/`, and `dir/*` all cover nested files. A name
+  without an inner `/` matches at any depth; a pattern with one is anchored at the root. `!` is not
+  supported. `.paw`, `.git`, `node_modules`, `dist`, `coverage`, and `.next` are always skipped.
+- An ignored file reaches no gate or linter, yields no findings, and its recorded violations stop
+  blocking.
+- **Directives** in a block, MDX, or HTML comment: `paw:gate:{id}[:{rule}] ignore` for the whole
+  file, `ignore-nextline` for the next line. `*` matches any gate or rule. They apply to gate
+  findings, not linter findings, and never to `gate-error`.
+- **No gate is exempt.** Both forms silence a secrets gate, as they did before 5.0. The `.env` denial
+  in `tool.pre` is not a gate and is not affected.
+
 ## Conventions
 
 - Refusal messages name the offending thing and the verb that fixes it:

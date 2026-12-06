@@ -29,7 +29,7 @@ import type { StorePort } from '../ports/index.js';
  * @property {readonly string[]} targetPaths - Project-relative paths tool would touch.
  * @property {string | null} envMatch - Detect secret/`.env` path, or null when clean.
  * @property {ReadonlySet<string>} exemptTools - Read-only tools never blocked by violations.
- * @property {ReadonlySet<string>} ignoredPaths - Subset of targetPaths that `.pawignore` cover.
+ * @property {(path: string) => boolean} isIgnored - Say if path pawignored.
  */
 export interface CheckToolRequest {
   readonly sessionId: string | null;
@@ -37,11 +37,11 @@ export interface CheckToolRequest {
   readonly targetPaths: readonly string[];
   readonly envMatch: string | null;
   readonly exemptTools: ReadonlySet<string>;
-  readonly ignoredPaths: ReadonlySet<string>;
+  readonly isIgnored: (path: string) => boolean;
 }
 
 /**
- * Decide whether tool run. Fetch session violations first.
+ * Decide whether tool run. Fetch session violations first. Violation on pawignored file not count.
  *
  * @param {StorePort} store - Store to query for unresolved violations.
  * @param {CheckToolRequest} req - Request.
@@ -57,8 +57,8 @@ export async function checkTool(
     targetPaths: req.targetPaths,
     envMatch: req.envMatch,
     exemptTools: req.exemptTools,
-    ignoredPaths: req.ignoredPaths,
-    violations,
+    ignoredPaths: new Set(req.targetPaths.filter((path) => req.isIgnored(path))),
+    violations: violations.filter((violation) => !req.isIgnored(violation.filePath)),
   };
   return decidePreToolUse(input);
 }

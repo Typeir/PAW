@@ -24,7 +24,12 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGateCache, createNodeConfigDocument, openSqlJsStore } from '@paw/adapters';
+import {
+  createGateCache,
+  createNodeConfigDocument,
+  createNodePawIgnore,
+  openSqlJsStore,
+} from '@paw/adapters';
 import { claudeHooksConnector, copilotHooksConnector, sdkHooksConnector } from '@paw/connectors';
 import {
   enabledConnectorIds,
@@ -43,8 +48,6 @@ import {
   type LogSink,
   type SocketServerHandle,
 } from '@paw/daemon';
-
-const IGNORED = /(^|\/)(\.paw|\.git|node_modules|dist|coverage|\.next)(\/|$)/;
 
 /**
  * Injectable seams for testing.
@@ -119,7 +122,7 @@ export async function startEnforcement(
           },
           report: (reason) => note('warn', reason),
         }),
-        isIgnored: (path) => IGNORED.test(path),
+        isIgnored: createNodePawIgnore(root),
         toRelative: (path) => toProjectRelative(root, path),
         connectors: {
           copilot: copilotHooksConnector,

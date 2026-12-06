@@ -547,8 +547,10 @@ describe('cli tasks sync (e2e)', () => {
   }, 60000);
 });
 
-describe('cli init (e2e)', () => {
-  const NO_BAD = `export const gate = {
+/**
+ * Gate module reporting every `.ts` file that contains BADCODE.
+ */
+const NO_BAD = `export const gate = {
   id: 'no-bad', name: 'No BADCODE', port: 'code-quality', severity: 'critical', appliesTo: ['.ts'],
   async check(ctx) {
     const findings = [];
@@ -560,6 +562,32 @@ describe('cli init (e2e)', () => {
 };
 `;
 
+describe('cli gates (e2e)', () => {
+  it.each([{ argv: ['gates'] }, { argv: ['gates', '--staged'] }])('skips ignored files and directives, and fails on the rest: $argv', async ({ argv }) => {
+    const root = repoWithConfig({});
+    const write = (file: string, text: string): void => {
+      mkdirSync(join(root, file, '..'), { recursive: true });
+      writeFileSync(join(root, file), text, 'utf8');
+    };
+    git(root, 'init', '-q');
+    write('.paw/gates/no-bad.gate.mjs', NO_BAD);
+    write('.pawignore', 'gen/*\n');
+    write('gen/deep/ignored.ts', 'BADCODE\n');
+    write('src/directive.ts', '/* paw:gate:no-bad:no-bad ignore */\nBADCODE\n');
+    git(root, 'add', '-A');
+    const clean = await runCliIn(root, ...argv);
+    expect(clean.code).toBe(0);
+
+    write('src/real.ts', 'BADCODE\n');
+    git(root, 'add', '-A');
+    const failed = await runCliIn(root, ...argv);
+    expect(failed.code).toBe(1);
+    expect(failed.stdout).toContain('src/real.ts');
+    expect(failed.stdout).not.toMatch(/ignored\.ts|directive\.ts/);
+  }, 60000);
+});
+
+describe('cli init (e2e)', () => {
   it('attaches a repository whose pre-commit hook runs the gates and whose runtime files git ignores', async () => {
     const root = mkdtempSync(join(tmpdir(), 'paw-init-'));
     git(root, 'init', '-q');

@@ -112,6 +112,27 @@ describe('startEnforcement', () => {
     });
   });
 
+  it('honours a .pawignore edit and gate directives without a restart', async () => {
+    const root = project('paw-start-ignore-');
+    const handle = await startEnforcement(root);
+    try {
+      const src = path.join(root, 'src', 'x.ts');
+      expect(await hook(root, 'tool.post', 'src/x.ts')).toMatchObject({ decision: 'block' });
+      writeFileSync(path.join(root, '.pawignore'), 'src/x.ts\n');
+      expect(await hook(root, 'tool.pre', 'src/other.ts')).toEqual({ continue: true });
+      expect(await hook(root, 'tool.post', 'src/x.ts')).toEqual({ continue: true });
+
+      rmSync(path.join(root, '.pawignore'));
+      expect(await hook(root, 'tool.post', 'src/x.ts')).toMatchObject({ decision: 'block' });
+      writeFileSync(src, '/* paw:gate:no-bad ignore */\nexport const x = 1; // BADCODE\n');
+      expect(await hook(root, 'tool.post', 'src/x.ts')).toEqual({ continue: true });
+      expect(await hook(root, 'tool.pre', 'src/other.ts')).toEqual({ continue: true });
+    } finally {
+      await handle.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('lands an enabled linter’s findings as deferred violations', async () => {
     const root = project('paw-start-lint-');
     // Stands in for the repo's own eslint: the runner executes each tool's JS

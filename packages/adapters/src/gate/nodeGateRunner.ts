@@ -6,7 +6,7 @@
  * them through {@link executeGates}. Import per call for process that run
  * once and exit; daemon use {@link module:@paw/adapters/gate/gateCache} to
  * import once and invalidate by mtime. Defer: subprocess-runner gates,
- * `dependsOn` ordering, inline `paw:gate` suppression.
+ * `dependsOn` ordering.
  *
  * @module @paw/adapters/gate/nodeGateRunner
  * @version 0.0.0

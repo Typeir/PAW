@@ -50,6 +50,17 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+describe('createGateCache ignores', () => {
+  it('applies a .pawignore edit to a warm runner', async () => {
+    const runner = createGateCache(root);
+    expect((await runner.runForFiles(['src/x.ts'])).overall).toBe('FAIL');
+    writeFileSync(path.join(root, '.pawignore'), 'src\n');
+    expect((await runner.runForFiles(['src/x.ts'])).overall).toBe('PASS');
+    rmSync(path.join(root, '.pawignore'));
+    expect((await runner.runForFiles(['src/x.ts'])).overall).toBe('FAIL');
+  });
+});
+
 describe('createGateCache', () => {
   it('imports and gates on the first run', async () => {
     const report = await createGateCache(root).runForFiles(['src/x.ts']);
