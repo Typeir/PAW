@@ -86,24 +86,24 @@ export async function replaceViolations(
  * @param {GateRunner} gates - Project gates.
  * @param {string | null} sessionId - Session the violations apply to.
  * @param {readonly Violation[]} violations - Unresolved violations in scope.
- * @returns {Promise<boolean>} True when at least one file was cleared.
+ * @returns {Promise<readonly string[]>} Files that were cleared.
  */
 export async function recheckViolations(
   store: StorePort,
   gates: GateRunner,
   sessionId: string | null,
   violations: readonly Violation[],
-): Promise<boolean> {
+): Promise<readonly string[]> {
   const files = [...directlyViolatedFiles(violations)];
   const judged = judgeReport(await gates.runForFiles(files));
   if (judged.some(({ finding }) => finding.rule === GATE_ERROR_RULE)) {
-    return false;
+    return [];
   }
   const current = judged.map(gateViolation);
   const stillViolated = directlyViolatedFiles(current);
   const fixed = new Set(files.filter((file) => !stillViolated.has(file)));
   if (fixed.size === 0) {
-    return false;
+    return [];
   }
   await replaceViolations(
     store,
@@ -111,5 +111,5 @@ export async function recheckViolations(
     [...fixed],
     current.filter((violation) => fixed.has(violation.filePath)),
   );
-  return true;
+  return [...fixed];
 }

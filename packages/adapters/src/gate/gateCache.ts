@@ -18,6 +18,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   DEFAULT_BLOCK_ON,
+  type DetachedGates,
   type GateRunner,
   type GateSeverity,
   type HealthReport,
@@ -25,7 +26,7 @@ import {
 } from '@paw/core';
 import { nodeBlockOn } from './blockOn.js';
 import { GATE_FILE, executeGates } from './gateExec.js';
-import { HOOK_TOOL_MS, gateOf } from './gateModule.js';
+import { HOOK_TOOL_MS, PATIENT_TOOL_MS, gateOf } from './gateModule.js';
 
 /**
  * Cached gate with file stats that validate it.
@@ -74,7 +75,10 @@ async function loadCached(
       continue;
     }
     const url = `${pathToFileURL(full).href}?v=${stat.mtimeMs}`;
-    const gate = gateOf(await import(url), ({ tool }) => tool.timeoutMs ?? HOOK_TOOL_MS);
+    const gate = gateOf(
+      await import(url),
+      ({ tool, detached }) => tool.timeoutMs ?? (detached ? PATIENT_TOOL_MS : HOOK_TOOL_MS),
+    );
     if (gate !== null) {
       cache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, gate });
       gates.push(gate);
@@ -87,14 +91,18 @@ async function loadCached(
 
 /**
  * Create warm {@link GateRunner} bound to project root. Cache live for runner
- * lifetime — the daemon's. `blockOn` is read per run; when it does not read, the
+ * lifetime — the daemon's. `runForFiles` leaves the detached gates to
+ * `runDetached`. `blockOn` is read per run; when it does not read, the
  * run uses {@link DEFAULT_BLOCK_ON}.
  *
  * @param {string} rootDir - Absolute project root; gates live under `.paw/gates`.
  * @param {(reason: string) => void} report - Receive why the default threshold is in force.
- * @returns {GateRunner} Runner import gates once, invalidate by stat.
+ * @returns {GateRunner & DetachedGates} Runner import gates once, invalidate by stat.
  */
-export function createGateCache(rootDir: string, report: (reason: string) => void): GateRunner {
+export function createGateCache(
+  rootDir: string,
+  report: (reason: string) => void,
+): GateRunner & DetachedGates {
   const cache = new Map<string, CachedGate>();
   const gatesDir = path.join(rootDir, '.paw', 'gates');
   const blockOn = async (): Promise<GateSeverity> => {
@@ -105,10 +113,17 @@ export function createGateCache(rootDir: string, report: (reason: string) => voi
       return DEFAULT_BLOCK_ON;
     }
   };
+  const select = async (detached: boolean): Promise<QualityGate[]> =>
+    (await loadCached(gatesDir, cache)).filter((gate) => (gate.detached ?? false) === detached);
   return {
     async runForFiles(relativePaths: readonly string[]): Promise<HealthReport> {
-      const gates = await loadCached(gatesDir, cache);
-      return executeGates(rootDir, relativePaths, gates, await blockOn());
+      return executeGates(rootDir, relativePaths, await select(false), await blockOn());
+    },
+    async detachedIds(): Promise<readonly string[]> {
+      return (await select(true)).map((gate) => gate.id);
+    },
+    async runDetached(relativePaths: readonly string[]): Promise<HealthReport> {
+      return executeGates(rootDir, relativePaths, await select(true), await blockOn());
     },
   };
 }

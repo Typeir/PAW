@@ -55,6 +55,7 @@ const store = (violations: Violation[]): StorePort => ({
   unresolvedFor: async () => violations,
   raise: async () => undefined,
   resolveForFile: async () => 0,
+  resolve: async () => 0,
   outstanding: async () => violations,
   prune: async () => 0,
   escalate: async () => 0,
@@ -162,6 +163,18 @@ describe('handleEvent', () => {
       }),
     );
     expect(seen).toHaveLength(1);
+  });
+
+  it('hands the edited paths to the detached gates when there are some', async () => {
+    const asked: string[][] = [];
+    await handleEvent(
+      toolPost(),
+      deps({
+        gates: failingGates,
+        late: { request: (paths) => void asked.push([...paths]) },
+      }),
+    );
+    expect(asked).toHaveLength(1);
   });
 
   it('is a noop for a post-tool event with no gate runner', async () => {

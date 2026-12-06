@@ -38,6 +38,9 @@ function fakeStore() {
       resolved.push({ path, sessionId });
       return 1;
     },
+    async resolve() {
+      return 0;
+    },
     async outstanding() {
       return [];
     },
@@ -136,6 +139,23 @@ describe('checkEdit — clean run', () => {
       { path: 'src/a.ts', sessionId: null },
     ]);
     expect(store.raised).toHaveLength(0);
+  });
+
+  it('asks the detached gates to run once the rows are replaced', async () => {
+    const store = fakeStore();
+    const asked: { paths: string[]; resolved: number }[] = [];
+    await checkEdit(
+      {
+        store: store.port,
+        gates: runnerOf([]),
+        isIgnored: () => false,
+        late: {
+          request: (paths) => asked.push({ paths: [...paths], resolved: store.resolved.length }),
+        },
+      },
+      event(['src/a.ts']),
+    );
+    expect(asked).toEqual([{ paths: ['src/a.ts'], resolved: 2 }]);
   });
 
   it('records a warning without blocking on it', async () => {

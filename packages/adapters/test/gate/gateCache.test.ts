@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createGateCache } from '../../src/index.js';
+import { createGateCache, createNodeGateRunner } from '../../src/index.js';
 
 /** Gate flag any line hold `marker`. */
 const gateFlagging = (marker: string) => `export const gate = {
@@ -65,6 +65,27 @@ describe('createGateCache blockOn', () => {
       'gates block on critical: Error: blockOn must be "critical" or "warning" in .paw/config.json',
     ]);
     rmSync(config);
+  });
+});
+
+describe('createGateCache detached gates', () => {
+  it('keeps a detached gate out of the hook run and runs it on its own', async () => {
+    const tool = `tool: { bin: 'node', args: () => ['-e', "console.log('src/x.ts(1,1): error TS1: one')"], output: 'tsc' }`;
+    const late = `export const gate = {
+  id: 'late', name: 'Late', port: 'custom', severity: 'critical', appliesTo: ['.ts'], detached: true, ${tool},
+};
+`;
+    const runner = createGateCache(root, () => undefined);
+    expect(await runner.detachedIds()).toEqual([]);
+    gateFile('late.gate.mjs', late);
+    expect(await runner.detachedIds()).toEqual(['late']);
+    const inline = await runner.runForFiles(['src/x.ts']);
+    expect(inline.gates.map((gate) => gate.gate)).toEqual(['flag', 'second']);
+    const detached = await runner.runDetached(['src/x.ts']);
+    expect(detached.gates.map((gate) => [gate.gate, gate.findings.length])).toEqual([['late', 1]]);
+    const cold = await createNodeGateRunner(root).runForFiles(['src/x.ts']);
+    expect(cold.gates.map((gate) => gate.gate)).toContain('late');
+    rmSync(path.join(gatesDir, 'late.gate.mjs'));
   });
 });
 

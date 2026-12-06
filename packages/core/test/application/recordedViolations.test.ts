@@ -95,7 +95,7 @@ describe('recheckViolations', () => {
     const store = scopedStore();
     await store.raise([on('a.ts'), on('b.ts')], null);
     const runner = gates([{ file: 'b.ts', rule: 'r', message: 'm' }]);
-    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toBe(true);
+    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toEqual(['a.ts']);
     expect((await store.outstanding()).map((v) => v.filePath)).toEqual(['b.ts']);
   });
 
@@ -103,7 +103,7 @@ describe('recheckViolations', () => {
     const store = scopedStore();
     await store.raise([on('a.ts'), on('a.ts', true)], 'B');
     const runner = gates([{ file: 'a.ts', rule: 'r', message: 'm', indirectFix: true }]);
-    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toBe(true);
+    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toEqual(['a.ts']);
     expect(await store.outstanding()).toEqual([on('a.ts', true)]);
   });
 
@@ -111,7 +111,7 @@ describe('recheckViolations', () => {
     const store = scopedStore();
     await store.raise([on('a.ts')], 'B');
     const runner = gates([{ file: 'a.ts', rule: 'r', message: 'm', severity: 'warning' }]);
-    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toBe(true);
+    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toEqual(['a.ts']);
     expect(await store.outstanding()).toEqual([on('a.ts', true)]);
   });
 
@@ -127,7 +127,7 @@ describe('recheckViolations', () => {
     const store = scopedStore();
     await store.raise([on('a.ts')], 'B');
     const runner = gates([{ file: 'a.ts', rule: 'r', message: 'm' }]);
-    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toBe(false);
+    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toEqual([]);
     expect(await store.outstanding()).toHaveLength(1);
   });
 
@@ -135,7 +135,7 @@ describe('recheckViolations', () => {
     const store = scopedStore();
     await store.raise([on('a.ts')], 'B');
     const runner = gates([{ file: 'g', rule: 'gate-error', message: 'kaboom' }]);
-    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toBe(false);
+    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toEqual([]);
     expect(await store.outstanding()).toHaveLength(1);
   });
 });

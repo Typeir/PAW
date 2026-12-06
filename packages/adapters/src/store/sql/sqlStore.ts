@@ -148,6 +148,16 @@ export function createSqlStore(driver: SqlDriver): StorePort & ConfigPort {
       return Number((await scoped.executeTakeFirst()).numUpdatedRows);
     },
 
+    async resolve(ids: readonly number[]): Promise<number> {
+      const resolved = await db
+        .updateTable('violations')
+        .set({ resolved_at: now })
+        .where('resolved_at', 'is', null)
+        .where('id', 'in', [...ids])
+        .executeTakeFirst();
+      return Number(resolved.numUpdatedRows);
+    },
+
     async outstanding(): Promise<Violation[]> {
       const rows = await db
         .selectFrom('violations')

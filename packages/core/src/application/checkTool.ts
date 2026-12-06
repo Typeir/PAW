@@ -15,6 +15,7 @@
 import { decidePreToolUse, type Decision } from '../domain/enforcement.js';
 import type { Violation } from '../domain/violation.js';
 import type { GateRunner, StorePort } from '../ports/index.js';
+import type { LateGates } from './lateGates.js';
 import { recheckViolations } from './recordedViolations.js';
 
 /**
@@ -44,11 +45,13 @@ export interface CheckToolRequest {
  * @interface CheckToolDeps
  * @property {StorePort} store - Store to query for unresolved violations.
  * @property {GateRunner} [gates] - Project gates, to recheck violated files before a deny; omit to trust the store.
+ * @property {LateGates} [late] - Detached gates, to run again on files the recheck cleared; omit for none.
  * @property {() => Promise<boolean>} [escalates] - Whether escalated violations of other sessions apply; omit for never.
  */
 export interface CheckToolDeps {
   readonly store: StorePort;
   readonly gates?: GateRunner;
+  readonly late?: LateGates;
   readonly escalates?: () => Promise<boolean>;
 }
 
@@ -100,5 +103,9 @@ export async function checkTool(
     return decision;
   }
   const cleared = await recheckViolations(deps.store, deps.gates, req.sessionId, violations);
-  return cleared ? decide(await violationsInScope(deps, req.sessionId)) : decision;
+  if (cleared.length === 0) {
+    return decision;
+  }
+  deps.late?.request(cleared);
+  return decide(await violationsInScope(deps, req.sessionId));
 }

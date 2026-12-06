@@ -87,6 +87,14 @@ export function createMemoryStore(now: () => number = Date.now): StorePort {
       return resolved;
     },
 
+    async resolve(ids: readonly number[]): Promise<number> {
+      const open = rows.filter((r) => r.resolvedAt === null && ids.includes(r.violation.id));
+      for (const r of open) {
+        r.resolvedAt = now();
+      }
+      return open.length;
+    },
+
     async outstanding(): Promise<Violation[]> {
       return rows.filter((r) => r.resolvedAt === null).map((r) => r.violation);
     },

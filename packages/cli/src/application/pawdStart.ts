@@ -34,6 +34,7 @@ import {
 } from '@paw/adapters';
 import { claudeHooksConnector, copilotHooksConnector, sdkHooksConnector } from '@paw/connectors';
 import {
+  createLateGates,
   enabledConnectorIds,
   lintViolation,
   readEscalation,
@@ -105,9 +106,12 @@ export async function startEnforcement(
       const note = (level: 'warn' | 'error', message: string): void => {
         log.append({ at: new Date().toISOString(), level, message });
       };
+      const report = (reason: string): void => note('warn', reason);
+      const gates = createGateCache(root, report);
       const deps: DispatchHookDeps = {
         store,
-        gates: createGateCache(root, (reason) => note('warn', reason)),
+        gates,
+        late: createLateGates({ store, gates, report }),
         linters: createLinterRunner({
           root,
           enabled: async () => {

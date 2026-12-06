@@ -72,6 +72,8 @@ export type {
   ToolParser,
 } from './domain/gate.js';
 export { toolParser } from './domain/toolOutput.js';
+export { createLateGates } from './application/lateGates.js';
+export type { LateGates, LateGatesDeps } from './application/lateGates.js';
 export { GATE_ERROR_RULE, GATE_FILE, SECRETS_GATE_ID, countGateFiles } from './domain/gate.js';
 
 export { readEscalation, validateConfig } from './domain/config.js';
@@ -362,6 +364,7 @@ export type {
   FileReaderPort,
   FileSystemPort,
   FileTreePort,
+  DetachedGates,
   GateRunner,
   HostConnector,
   LinterRunner,

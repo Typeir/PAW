@@ -37,6 +37,7 @@ const fakeStore = (
     },
     raise: async () => undefined,
     resolveForFile: async () => 0,
+    resolve: async () => 0,
     outstanding: async () => violations,
     prune: async () => 0,
     escalate: async () => 0,
@@ -139,6 +140,16 @@ describe('checkTool — recheck before a deny', () => {
     expect(await checkTool({ store, gates }, req())).toEqual({ kind: 'allow' });
     expect(gates.ran).toEqual([['src/a.ts']]);
     expect(await store.outstanding()).toEqual([]);
+  });
+
+  it('asks the detached gates to run again on the files it cleared', async () => {
+    const store = scopedStore();
+    await store.raise([bad, { ...bad, filePath: 'src/c.ts' }], 'sess-1');
+    const asked: string[][] = [];
+    const late = { request: (paths: readonly string[]) => void asked.push([...paths]) };
+    const gates = gatesOf([{ file: 'src/c.ts', rule: 'jsdoc', message: 'missing' }]);
+    expect((await checkTool({ store, gates, late }, req())).kind).toBe('deny');
+    expect(asked).toEqual([['src/a.ts']]);
   });
 
   it('still denies when the file still fails', async () => {

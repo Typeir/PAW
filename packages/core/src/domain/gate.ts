@@ -51,6 +51,7 @@ export type GateSeverity = 'critical' | 'warning';
  * @property {GateSeverity} severity - Base severity when this gate fail.
  * @property {string[]} appliesTo - File extensions this gate care about.
  * @property {string[]} [dependsOn] - Gate IDs that must run before this one.
+ * @property {boolean} [detached] - Run after the hook has answered; findings nudge and never block a tool. `paw gates` waits for it. Default false.
  */
 export interface GateDeclaration {
   readonly id: string;
@@ -59,6 +60,7 @@ export interface GateDeclaration {
   readonly severity: GateSeverity;
   readonly appliesTo: string[];
   readonly dependsOn?: string[];
+  readonly detached?: boolean;
 }
 
 /**
@@ -89,7 +91,7 @@ export type ToolParser = (stdout: string) => GateFinding[];
  * @property {string} bin - Command name.
  * @property {(files: readonly string[]) => readonly string[]} args - Arguments for the given project-relative files.
  * @property {'eslint' | 'tsc' | ToolParser} output - Built-in output format, or a parser.
- * @property {number} [timeoutMs] - Time limit in milliseconds in a hook; default 5000.
+ * @property {number} [timeoutMs] - Time limit in milliseconds; default 5000 in a hook, 180000 for a detached gate. `paw gates` gives at least 180000.
  */
 export interface GateTool {
   readonly package?: string;

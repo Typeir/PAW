@@ -130,6 +130,16 @@ describe.each(DRIVERS)('createSqlStore over %s', (_name, open) => {
     expect(await store.outstanding()).toEqual([]);
   });
 
+  it('resolves single rows by id, whatever their session', async () => {
+    await store.raise([v(), v({ filePath: 'src/b.ts' })], 'sess-1');
+    await store.raise([v({ filePath: 'src/c.ts' })], null);
+    const ids = (await store.outstanding()).map((r) => r.id);
+    expect(await store.resolve([])).toBe(0);
+    expect(await store.resolve([ids[0], ids[2], 999])).toBe(2);
+    expect(await store.resolve([ids[0]])).toBe(0);
+    expect((await store.outstanding()).map((r) => r.filePath)).toEqual(['src/b.ts']);
+  });
+
   it('escalates the direct violations of one session', async () => {
     await store.raise([v(), v({ filePath: 'src/lint.ts', indirectFix: true })], 'sess-1');
     await store.raise([v({ filePath: 'src/b.ts' })], 'sess-2');

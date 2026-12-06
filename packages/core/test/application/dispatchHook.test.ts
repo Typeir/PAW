@@ -23,6 +23,7 @@ const fakeStore = (violations: Violation[] = []): StorePort => ({
   unresolvedFor: async () => violations,
   raise: async () => undefined,
   resolveForFile: async () => 0,
+  resolve: async () => 0,
   outstanding: async () => violations,
   prune: async () => 0,
   escalate: async () => 0,

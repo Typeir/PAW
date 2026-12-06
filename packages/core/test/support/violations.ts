@@ -81,6 +81,7 @@ export function scopedStore(): StorePort & {
           row.violation.filePath === filePath &&
           (row.sessionId === sessionId || (sessionId === null && row.escalated)),
       ),
+    resolve: async (ids) => drop((row) => ids.includes(row.violation.id)),
     outstanding: async () => rows.map((row) => row.violation),
     prune: async (filePath) =>
       drop((row) => filePath === null || row.violation.filePath === filePath),

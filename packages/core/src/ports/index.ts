@@ -52,6 +52,7 @@ export interface HostConnector {
  * @property {(sessionId: string | null, withEscalated?: boolean) => Promise<Violation[]>} unresolvedFor - Unresolved violations of session, plus project-scoped ones; with `withEscalated`, plus escalated ones of every session.
  * @property {(violations: readonly Violation[], sessionId: string | null, escalated?: boolean) => Promise<void>} raise - Record new violations for file within session, escalated from the start when asked.
  * @property {(filePath: string, sessionId: string | null) => Promise<number>} resolveForFile - Mark file violations of session resolved; null means project-scoped and escalated ones. Return number cleared.
+ * @property {(ids: readonly number[]) => Promise<number>} resolve - Mark these violations resolved; return how many were unresolved.
  * @property {() => Promise<Violation[]>} outstanding - Every unresolved violation across all sessions; operator whole-repo view.
  * @property {(filePath: string | null) => Promise<number>} prune - Resolve outstanding violations across all sessions: one file when path given, otherwise all; return number cleared.
  * @property {(sessionId: string) => Promise<number>} escalate - Mark session unresolved direct violations escalated; return number marked. They keep their session.
@@ -65,6 +66,7 @@ export interface StorePort {
     escalated?: boolean,
   ): Promise<void>;
   resolveForFile(filePath: string, sessionId: string | null): Promise<number>;
+  resolve(ids: readonly number[]): Promise<number>;
   outstanding(): Promise<Violation[]>;
   prune(filePath: string | null): Promise<number>;
   escalate(sessionId: string): Promise<number>;
@@ -83,6 +85,18 @@ export interface StorePort {
  */
 export interface GateRunner {
   runForFiles(relativePaths: readonly string[]): Promise<HealthReport>;
+}
+
+/**
+ * Run the gates that declare `detached`, which a hook does not wait for.
+ *
+ * @interface DetachedGates
+ * @property {() => Promise<readonly string[]>} detachedIds - Ids of the detached gates; empty when the project has none.
+ * @property {(relativePaths: readonly string[]) => Promise<HealthReport>} runDetached - Run them against these project-relative paths.
+ */
+export interface DetachedGates {
+  detachedIds(): Promise<readonly string[]>;
+  runDetached(relativePaths: readonly string[]): Promise<HealthReport>;
 }
 
 /**
