@@ -68,7 +68,7 @@ export type {
 } from './domain/gate.js';
 export { GATE_ERROR_RULE, GATE_FILE, SECRETS_GATE_ID, countGateFiles } from './domain/gate.js';
 
-export { validateConfig } from './domain/config.js';
+export { readEscalation, validateConfig } from './domain/config.js';
 export type { ConfigDocument, ConfigProblem, PawConfig } from './domain/config.js';
 
 export {
@@ -300,7 +300,10 @@ export type { LintFinding, LinterCommand } from './domain/linters.js';
 export { CONTEXT_HEADING, composeBrief } from './application/composeBrief.js';
 
 export { checkTool } from './application/checkTool.js';
-export type { CheckToolRequest } from './application/checkTool.js';
+export type { CheckToolDeps, CheckToolRequest } from './application/checkTool.js';
+
+export { RESOLVED_RETENTION_DAYS, endSession } from './application/endSession.js';
+export type { EndSessionDeps } from './application/endSession.js';
 
 export { runDoctor } from './application/doctor.js';
 export type { DoctorReport } from './application/doctor.js';

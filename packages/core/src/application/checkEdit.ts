@@ -17,7 +17,8 @@ import type { ToolPostEvent, PawResponse } from '../domain/event.js';
 import type { GateFinding } from '../domain/gate.js';
 import { lintViolation } from '../domain/linters.js';
 import type { GateRunner, LinterRunner, StorePort } from '../ports/index.js';
-import { truncate, type Violation } from '../domain/violation.js';
+import { truncate } from '../domain/violation.js';
+import { criticalFindings, gateViolation, replaceViolations } from './recordedViolations.js';
 
 const MAX_RULE_LINES = 12;
 const MAX_MESSAGE = 160;
@@ -28,7 +29,7 @@ const MAX_MESSAGE = 160;
  * @interface CheckEditDeps
  * @property {StorePort} store - Clear violation there, record there.
  * @property {GateRunner} gates - Run project gates against edited files.
- * @property {(path: string) => boolean} isIgnored - Path pawignored? skip it.
+ * @property {(path: string) => boolean} isIgnored - Path pawignored? linters skip it; gate runner applies its own ignores.
  * @property {LinterRunner} [linters] - Run enabled linter connectors on the same files; findings recorded deferred. Omit to run no linters.
  */
 export interface CheckEditDeps {
@@ -36,36 +37,6 @@ export interface CheckEditDeps {
   readonly gates: GateRunner;
   readonly isIgnored: (path: string) => boolean;
   readonly linters?: LinterRunner;
-}
-
-/**
- * Critical findings from report: failed gate + effective critical severity.
- *
- * @param {Awaited<ReturnType<GateRunner['runForFiles']>>} report - Gate run.
- * @returns {GateFinding[]} Blocking findings.
- */
-function criticalFindings(
-  report: Awaited<ReturnType<GateRunner['runForFiles']>>,
-): GateFinding[] {
-  return report.gates
-    .filter((g) => !g.passed && g.severity === 'critical')
-    .flatMap((g) => g.findings);
-}
-
-/**
- * Finding as unrecorded violation: store assign id later.
- *
- * @param {GateFinding} f - Gate finding.
- * @returns {Violation} Violation to raise.
- */
-function toViolation(f: GateFinding): Violation {
-  return {
-    id: 0,
-    filePath: f.file,
-    rule: f.rule,
-    message: f.message,
-    indirectFix: f.indirectFix ?? false,
-  };
 }
 
 /**
@@ -118,7 +89,7 @@ function formatFindings(findings: readonly GateFinding[]): string {
  * @returns {Promise<PawResponse>} `block` with findings, or `noop` when clean.
  *
  * @description
- * Ignored paths not gated; their stale violations cleared. Clear each gated file stale violations first,
+ * Clear each edited file stale violations, session and project scope,
  * then record critical gate findings and any linter findings, and return
  * `block`; clean run record nothing and return `noop`. Only critical gate
  * findings decide the block — linter findings are deferred, so a run whose
@@ -129,27 +100,18 @@ export async function checkEdit(
   deps: CheckEditDeps,
   event: ToolPostEvent,
 ): Promise<PawResponse> {
-  const ignored = event.editedPaths.filter((p) => deps.isIgnored(p));
-  for (const p of ignored) {
-    await deps.store.resolveForFile(p, event.sessionId);
-  }
-  const paths = event.editedPaths.filter((p) => !ignored.includes(p));
+  const paths = event.editedPaths;
   if (paths.length === 0) {
     return { kind: 'noop' };
   }
 
-  const report = await deps.gates.runForFiles(paths);
-  const findings = criticalFindings(report);
-  const lint = deps.linters ? await deps.linters.runForFiles(paths) : [];
-
-  for (const p of paths) {
-    await deps.store.resolveForFile(p, event.sessionId);
-  }
-
-  const raised = [...findings.map(toViolation), ...lint.map(lintViolation)];
-  if (raised.length > 0) {
-    await deps.store.raise(raised, event.sessionId);
-  }
+  const findings = criticalFindings(await deps.gates.runForFiles(paths));
+  const linted = paths.filter((p) => !deps.isIgnored(p));
+  const lint = deps.linters ? await deps.linters.runForFiles(linted) : [];
+  await replaceViolations(deps.store, event.sessionId, paths, [
+    ...findings.map(gateViolation),
+    ...lint.map(lintViolation),
+  ]);
 
   if (findings.length === 0) {
     return { kind: 'noop' };

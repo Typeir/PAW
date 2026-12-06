@@ -44,6 +44,12 @@ function fakeStore() {
     async prune() {
       return 0;
     },
+    async escalate() {
+      return 0;
+    },
+    async purgeResolved() {
+      return 0;
+    },
   };
   return { port, raised, resolved };
 }
@@ -114,15 +120,6 @@ describe('checkEdit — nothing to gate', () => {
     expect(store.resolved).toHaveLength(0);
   });
 
-  it('gates nothing when every edited path is pawignored, and clears its stale violations', async () => {
-    const store = fakeStore();
-    const r = await checkEdit(
-      { store: store.port, gates: runnerOf([]), isIgnored: () => true },
-      event(['.paw/config.json']),
-    );
-    expect(r).toEqual({ kind: 'noop' });
-    expect(store.resolved).toEqual([{ path: '.paw/config.json', sessionId: 'sess-1' }]);
-  });
 });
 
 describe('checkEdit — clean run', () => {
@@ -133,7 +130,10 @@ describe('checkEdit — clean run', () => {
       event(['src/a.ts']),
     );
     expect(r).toEqual({ kind: 'noop' });
-    expect(store.resolved).toEqual([{ path: 'src/a.ts', sessionId: 'sess-1' }]);
+    expect(store.resolved).toEqual([
+      { path: 'src/a.ts', sessionId: 'sess-1' },
+      { path: 'src/a.ts', sessionId: null },
+    ]);
     expect(store.raised).toHaveLength(0);
   });
 
@@ -178,7 +178,6 @@ describe('checkEdit — critical run blocks and records', () => {
       expect(r.reason).toContain('2 gate violation(s) across 1 rule type(s)');
       expect(r.reason).toContain('no-bad ×2: BADCODE present (e.g. src/a.ts:3)');
     }
-    expect(store.resolved).toEqual([{ path: 'src/a.ts', sessionId: 'sess-1' }]);
     expect(store.raised).toHaveLength(1);
     expect(store.raised[0].violations).toEqual([
       { id: 0, filePath: 'src/a.ts', rule: 'no-bad', message: 'BADCODE present', indirectFix: false },
@@ -208,9 +207,16 @@ describe('checkEdit — critical run blocks and records', () => {
     }
   });
 
-  it('skips ignored paths but still gates the rest', async () => {
+  it('hands ignored paths to the gate runner and not to the linters', async () => {
     const store = fakeStore();
     const gated: string[][] = [];
+    const linted: string[][] = [];
+    const linters: LinterRunner = {
+      async runForFiles(paths) {
+        linted.push([...paths]);
+        return [];
+      },
+    };
     const gates: GateRunner = {
       async runForFiles(paths) {
         gated.push([...paths]);
@@ -220,10 +226,11 @@ describe('checkEdit — critical run blocks and records', () => {
       },
     };
     const r = await checkEdit(
-      { store: store.port, gates, isIgnored: (p) => p.startsWith('dist/') },
+      { store: store.port, gates, linters, isIgnored: (p) => p.startsWith('dist/') },
       event(['dist/skip.js', 'src/a.ts']),
     );
-    expect(gated).toEqual([['src/a.ts']]);
+    expect(gated).toEqual([['dist/skip.js', 'src/a.ts']]);
+    expect(linted).toEqual([['src/a.ts']]);
     expect(r.kind).toBe('block');
   });
 });
@@ -309,6 +316,5 @@ describe('checkEdit — linter connectors', () => {
     );
     expect(r).toEqual({ kind: 'noop' });
     expect(store.raised).toEqual([]);
-    expect(store.resolved).toEqual([{ path: 'src/a.ts', sessionId: 'sess-1' }]);
   });
 });

@@ -8,7 +8,9 @@
  * {@link serveEnforcement} (doc 10 §2, §8). Invoked by an autostart spawn.
  *
  * Enabled linter connectors are read from `.paw/config.json` per run, so
- * enabling one in any surface takes effect on the next edit. Findings from the
+ * enabling one in any surface takes effect on the next edit. The
+ * `escalateViolations` switch is read per session end, and per tool call while
+ * an escalated violation depends on it. Findings from the
  * detached whole-project run land straight in the store as deferred
  * violations, since they arrive long after their hook call answered. A linter
  * that does not run, an unreadable config, or late findings the store refuses
@@ -34,6 +36,7 @@ import { claudeHooksConnector, copilotHooksConnector, sdkHooksConnector } from '
 import {
   enabledConnectorIds,
   lintViolation,
+  readEscalation,
   toProjectRelative,
   type ConfigDocument,
   type DispatchHookDeps,
@@ -123,6 +126,18 @@ export async function startEnforcement(
           report: (reason) => note('warn', reason),
         }),
         isIgnored: createNodePawIgnore(root),
+        escalates: async () => {
+          try {
+            const escalation = readEscalation(await readConfig());
+            if (escalation.ok) {
+              return escalation.on;
+            }
+            note('warn', `escalation off: ${escalation.reason} in .paw/config.json`);
+          } catch (err: unknown) {
+            note('warn', `escalation off: .paw/config.json did not read: ${String(err)}`);
+          }
+          return false;
+        },
         toRelative: (path) => toProjectRelative(root, path),
         connectors: {
           copilot: copilotHooksConnector,

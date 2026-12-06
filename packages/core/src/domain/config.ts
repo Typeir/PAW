@@ -24,6 +24,7 @@ import type { ModelCapabilities } from './role.js';
  * @property {Record<string, string>} [hostPaths] - Where connector read/write host files (e.g. hooks.json target), keyed by connector-defined name.
  * @property {readonly string[]} [exemptTools] - Read-only tools never blocked by violations.
  * @property {readonly string[]} [sourceDirectories] - Directories gates scan by default.
+ * @property {boolean} [escalateViolations] - Move a session's unresolved blocking violations to project scope when it ends; default false.
  */
 export interface PawConfig {
   readonly root: string;
@@ -32,6 +33,7 @@ export interface PawConfig {
   readonly hostPaths?: Readonly<Record<string, string>>;
   readonly exemptTools?: readonly string[];
   readonly sourceDirectories?: readonly string[];
+  readonly escalateViolations?: boolean;
 }
 
 /**
@@ -71,6 +73,21 @@ function isNonEmptyString(v: unknown): v is string {
 }
 
 /**
+ * Read the `escalateViolations` switch.
+ *
+ * @param {ConfigDocument} config - The parsed config object.
+ * @returns {{ ok: true; on: boolean } | { ok: false; reason: string }} The switch, false when absent, or why the value is refused.
+ */
+export function readEscalation(
+  config: ConfigDocument,
+): { readonly ok: true; readonly on: boolean } | { readonly ok: false; readonly reason: string } {
+  const value = config.escalateViolations ?? false;
+  return typeof value === 'boolean'
+    ? { ok: true, on: value }
+    : { ok: false, reason: 'escalateViolations must be true or false' };
+}
+
+/**
  * Validate candidate config, return every problem found. Unresolvable connector
  * or missing required path be problem.
  *
@@ -101,6 +118,10 @@ export function validateConfig(
       field: 'connector',
       message: `unknown connector "${c.connector}"; known: ${knownConnectors.join(', ')}`,
     });
+  }
+  const escalation = readEscalation(c);
+  if (!escalation.ok) {
+    problems.push({ field: 'escalateViolations', message: escalation.reason });
   }
   return problems;
 }

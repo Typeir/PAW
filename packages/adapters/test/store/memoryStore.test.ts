@@ -81,4 +81,44 @@ describe('createMemoryStore', () => {
     expect(await store.prune(null)).toBe(1);
     expect(await store.outstanding()).toEqual([]);
   });
+
+  it('escalates the direct violations of one session', async () => {
+    const store = createMemoryStore();
+    await store.raise([v(), v({ filePath: 'src/lint.ts', indirectFix: true })], 'sess-1');
+    await store.raise([v({ filePath: 'src/b.ts' })], 'sess-2');
+    await store.raise([v({ filePath: 'src/fixed.ts' })], 'sess-1');
+    await store.resolveForFile('src/fixed.ts', 'sess-1');
+    expect(await store.escalate('sess-1')).toBe(1);
+    expect((await store.unresolvedFor('sess-3', true)).map((r) => r.filePath)).toEqual(['src/a.ts']);
+    expect((await store.unresolvedFor(null, true)).map((r) => r.filePath)).toEqual(['src/a.ts']);
+    expect(await store.unresolvedFor('sess-3')).toEqual([]);
+    expect((await store.unresolvedFor('sess-1')).map((r) => r.filePath)).toEqual(['src/a.ts', 'src/lint.ts']);
+    expect(await store.escalate('sess-1')).toBe(0);
+  });
+
+  it('clears escalated violations with the project scope, not with another session', async () => {
+    const store = createMemoryStore();
+    await store.raise([v()], 'sess-1');
+    await store.escalate('sess-1');
+    await store.raise([v({ filePath: 'src/b.ts' })], null, true);
+    expect(await store.unresolvedFor(null)).toEqual([]);
+    expect(await store.unresolvedFor('sess-2', true)).toHaveLength(2);
+    expect(await store.resolveForFile('src/a.ts', 'sess-2')).toBe(0);
+    expect(await store.resolveForFile('src/a.ts', null)).toBe(1);
+    expect(await store.resolveForFile('src/b.ts', null)).toBe(1);
+    expect(await store.outstanding()).toEqual([]);
+  });
+
+  it('purges what was resolved before the retention, and nothing unresolved', async () => {
+    let now = 0;
+    const store = createMemoryStore(() => now);
+    await store.raise([v()], 'sess-1');
+    await store.prune(null);
+    await store.raise([v({ filePath: 'src/open.ts' })], 'sess-1');
+    now = 30 * 86_400_000;
+    expect(await store.purgeResolved(30)).toBe(0);
+    now += 1;
+    expect(await store.purgeResolved(30)).toBe(1);
+    expect(await store.outstanding()).toHaveLength(1);
+  });
 });

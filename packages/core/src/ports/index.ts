@@ -49,21 +49,26 @@ export interface HostConnector {
  * port, see {@link ConfigPort}.
  *
  * @interface StorePort
- * @property {(sessionId: string | null) => Promise<Violation[]>} unresolvedFor - Unresolved violations in scope for session, plus project-scoped ones.
- * @property {(violations: readonly Violation[], sessionId: string | null) => Promise<void>} raise - Record new violations for file within session.
- * @property {(filePath: string, sessionId: string | null) => Promise<number>} resolveForFile - Mark file violations resolved; return number cleared.
+ * @property {(sessionId: string | null, withEscalated?: boolean) => Promise<Violation[]>} unresolvedFor - Unresolved violations of session, plus project-scoped ones; with `withEscalated`, plus escalated ones of every session.
+ * @property {(violations: readonly Violation[], sessionId: string | null, escalated?: boolean) => Promise<void>} raise - Record new violations for file within session, escalated from the start when asked.
+ * @property {(filePath: string, sessionId: string | null) => Promise<number>} resolveForFile - Mark file violations of session resolved; null means project-scoped and escalated ones. Return number cleared.
  * @property {() => Promise<Violation[]>} outstanding - Every unresolved violation across all sessions; operator whole-repo view.
  * @property {(filePath: string | null) => Promise<number>} prune - Resolve outstanding violations across all sessions: one file when path given, otherwise all; return number cleared.
+ * @property {(sessionId: string) => Promise<number>} escalate - Mark session unresolved direct violations escalated; return number marked. They keep their session.
+ * @property {(days: number) => Promise<number>} purgeResolved - Delete violations resolved more than this many days ago; return number deleted.
  */
 export interface StorePort {
-  unresolvedFor(sessionId: string | null): Promise<Violation[]>;
+  unresolvedFor(sessionId: string | null, withEscalated?: boolean): Promise<Violation[]>;
   raise(
     violations: readonly Violation[],
     sessionId: string | null,
+    escalated?: boolean,
   ): Promise<void>;
   resolveForFile(filePath: string, sessionId: string | null): Promise<number>;
   outstanding(): Promise<Violation[]>;
   prune(filePath: string | null): Promise<number>;
+  escalate(sessionId: string): Promise<number>;
+  purgeResolved(days: number): Promise<number>;
 }
 
 /**

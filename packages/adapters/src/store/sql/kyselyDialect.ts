@@ -47,6 +47,7 @@ export interface Database {
     message: string;
     indirect_fix: number;
     session_id: string | null;
+    escalated: Generated<number>;
     resolved_at: Generated<string | null>;
   };
   paw_config: {

@@ -2,7 +2,7 @@
  * PAW Store Schema
  *
  * @fileoverview Tables hex store own, SQL both supported engines accept.
- * `Violation` carry five fields; table carry those five columns plus two store
+ * `Violation` carry five fields; table carry those five columns plus three store
  * need to scope and retire row. No `severity`, no `hook_event`, no
  * `memory_type_id` foreign key.
  *
@@ -48,6 +48,18 @@ INSERT INTO violations (id, file_path, rule, message, indirect_fix, session_id, 
 `;
 
 /**
+ * Column the first 5.0 `violations` table lacks.
+ */
+export const ESCALATED_COLUMN = 'escalated';
+
+/**
+ * Add {@link ESCALATED_COLUMN} to an existing table; no row starts escalated.
+ */
+export const ADD_ESCALATED_SQL = `
+ALTER TABLE violations ADD COLUMN ${ESCALATED_COLUMN} INTEGER NOT NULL DEFAULT 0;
+`;
+
+/**
  * Idempotent DDL for store. Applied on every open; fresh database and
  * existing one converge to same shape.
  */
@@ -59,7 +71,8 @@ CREATE TABLE IF NOT EXISTS violations (
   message TEXT NOT NULL,
   indirect_fix INTEGER NOT NULL DEFAULT 0,
   session_id TEXT,
-  resolved_at TEXT
+  resolved_at TEXT,
+  escalated INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_violations_open
   ON violations(file_path, session_id) WHERE resolved_at IS NULL;

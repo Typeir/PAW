@@ -4,8 +4,7 @@
  * @fileoverview Input boundary of PAW loop. Connector hand canonical
  * {@link PawEvent} here; route to right use-case, return canonical
  * {@link PawResponse}. Host-agnostic: same routing run whether event come from
- * Copilot CLI, SDK, VS Code, or future host. Only `tool.pre` (enforcement) and
- * `prompt.submitted` (L1 context) act today; rest return `noop`.
+ * Copilot CLI, SDK, VS Code, or future host. `session.start` returns `noop`.
  *
  * @module @paw/core/application/handleEvent
  * @version 0.0.0
@@ -18,6 +17,7 @@ import type { PawEvent, PawResponse } from '../domain/event.js';
 import type { GateRunner, LinterRunner, StorePort } from '../ports/index.js';
 import { checkEdit } from './checkEdit.js';
 import { checkTool, type CheckToolRequest } from './checkTool.js';
+import { endSession } from './endSession.js';
 
 /**
  * Router dependencies for serving events.
@@ -29,6 +29,7 @@ import { checkTool, type CheckToolRequest } from './checkTool.js';
  * @property {GateRunner} [gates] - Run gates on edited files for `tool.post`; omit to skip detection.
  * @property {LinterRunner} [linters] - Run enabled linter connectors on edited files for `tool.post`; findings deferred. Omit to run no linters.
  * @property {(sessionId: string | null) => Promise<string>} [loadL1] - Make L1 context block for prompt; omit to inject nothing.
+ * @property {() => Promise<boolean>} [escalates] - Whether violations escalate at `session.end` and escalated ones block every session; omit for never.
  * @property {(path: string) => string} [toRelative] - Normalise host path (maybe absolute) to project-relative; omit to leave paths as given.
  */
 export interface HandleDeps {
@@ -38,6 +39,7 @@ export interface HandleDeps {
   readonly gates?: GateRunner;
   readonly linters?: LinterRunner;
   readonly loadL1?: (sessionId: string | null) => Promise<string>;
+  readonly escalates?: () => Promise<boolean>;
   readonly toRelative?: (path: string) => string;
 }
 
@@ -78,7 +80,7 @@ export async function handleEvent(
         exemptTools: deps.exemptTools,
         isIgnored: deps.isIgnored,
       };
-      return decisionToResponse(await checkTool(deps.store, req));
+      return decisionToResponse(await checkTool(deps, req));
     }
     case 'tool.post': {
       if (!deps.gates) {
@@ -103,6 +105,11 @@ export async function handleEvent(
         ? { kind: 'context', additionalContext: context }
         : { kind: 'noop' };
     }
+    case 'session.end':
+      return endSession(
+        { store: deps.store, escalates: deps.escalates ?? (async () => false) },
+        event,
+      );
     default:
       return { kind: 'noop' };
   }

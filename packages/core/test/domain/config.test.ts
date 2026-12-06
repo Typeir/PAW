@@ -2,7 +2,7 @@
  * PAW config validation tests.
  *
  * @fileoverview Fire `validateConfig` at valid config, non-object, all fields
- * gone, and unknown connector. Cover `config.ts` to 100%.
+ * gone, unknown connector, and bad escalation switch. Cover `config.ts` to 100%.
  *
  * @module @paw/core/test/domain/config
  * @version 0.0.0
@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { validateConfig } from '../../src/domain/config.js';
+import { readEscalation, validateConfig } from '../../src/domain/config.js';
 
 const KNOWN = ['copilot-hooks', 'copilot-sdk'];
 
@@ -44,5 +44,24 @@ describe('validateConfig', () => {
     expect(problems).toHaveLength(1);
     expect(problems[0].field).toBe('connector');
     expect(problems[0].message).toContain('unknown connector');
+  });
+
+  it('flags an escalation switch that is not a boolean', () => {
+    expect(
+      validateConfig(
+        { root: 'a', gatesDir: 'b', connector: 'copilot-hooks', escalateViolations: 'yes' },
+        KNOWN,
+      ),
+    ).toEqual([
+      { field: 'escalateViolations', message: 'escalateViolations must be true or false' },
+    ]);
+  });
+});
+
+describe('readEscalation', () => {
+  it('is off by default and follows the switch', () => {
+    expect(readEscalation({})).toEqual({ ok: true, on: false });
+    expect(readEscalation({ escalateViolations: true })).toEqual({ ok: true, on: true });
+    expect(readEscalation({ escalateViolations: false })).toEqual({ ok: true, on: false });
   });
 });

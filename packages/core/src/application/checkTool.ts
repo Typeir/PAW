@@ -12,12 +12,10 @@
  * @since 5.0.0
  */
 
-import {
-  decidePreToolUse,
-  type Decision,
-  type PreToolInput,
-} from '../domain/enforcement.js';
-import type { StorePort } from '../ports/index.js';
+import { decidePreToolUse, type Decision } from '../domain/enforcement.js';
+import type { Violation } from '../domain/violation.js';
+import type { GateRunner, StorePort } from '../ports/index.js';
+import { recheckViolations } from './recordedViolations.js';
 
 /**
  * A request to check whether tool run — all decision need except violations.
@@ -41,24 +39,66 @@ export interface CheckToolRequest {
 }
 
 /**
- * Decide whether tool run. Fetch session violations first. Violation on pawignored file not count.
+ * What the check reads.
  *
- * @param {StorePort} store - Store to query for unresolved violations.
+ * @interface CheckToolDeps
+ * @property {StorePort} store - Store to query for unresolved violations.
+ * @property {GateRunner} [gates] - Project gates, to recheck violated files before a deny; omit to trust the store.
+ * @property {() => Promise<boolean>} [escalates] - Whether escalated violations of other sessions apply; omit for never.
+ */
+export interface CheckToolDeps {
+  readonly store: StorePort;
+  readonly gates?: GateRunner;
+  readonly escalates?: () => Promise<boolean>;
+}
+
+/**
+ * Unresolved violations that apply to a session. The escalation switch is read
+ * only when another session's escalated violation depends on it.
+ *
+ * @param {CheckToolDeps} deps - Store and escalation switch.
+ * @param {string | null} sessionId - Session about to run a tool.
+ * @returns {Promise<readonly Violation[]>} Violations in scope.
+ */
+async function violationsInScope(
+  deps: CheckToolDeps,
+  sessionId: string | null,
+): Promise<readonly Violation[]> {
+  const own = await deps.store.unresolvedFor(sessionId);
+  const shared = await deps.store.unresolvedFor(sessionId, true);
+  if (shared.length === own.length || deps.escalates === undefined) {
+    return own;
+  }
+  return (await deps.escalates()) ? shared : own;
+}
+
+/**
+ * Decide whether tool run. Fetch session violations first. Before a deny over
+ * violations, recheck the violated files and decide again when one cleared.
+ * Indirect-fix violation on pawignored file not count.
+ *
+ * @param {CheckToolDeps} deps - Store, gates, and escalation switch.
  * @param {CheckToolRequest} req - Request.
  * @returns {Promise<Decision>} Allow/deny decision.
  */
 export async function checkTool(
-  store: StorePort,
+  deps: CheckToolDeps,
   req: CheckToolRequest,
 ): Promise<Decision> {
-  const violations = await store.unresolvedFor(req.sessionId);
-  const input: PreToolInput = {
-    toolName: req.toolName,
-    targetPaths: req.targetPaths,
-    envMatch: req.envMatch,
-    exemptTools: req.exemptTools,
-    ignoredPaths: new Set(req.targetPaths.filter((path) => req.isIgnored(path))),
-    violations: violations.filter((violation) => !req.isIgnored(violation.filePath)),
-  };
-  return decidePreToolUse(input);
+  const decide = (violations: readonly Violation[]): Decision =>
+    decidePreToolUse({
+      toolName: req.toolName,
+      targetPaths: req.targetPaths,
+      envMatch: req.envMatch,
+      exemptTools: req.exemptTools,
+      ignoredPaths: new Set(req.targetPaths.filter((path) => req.isIgnored(path))),
+      violations: violations.filter((v) => !v.indirectFix || !req.isIgnored(v.filePath)),
+    });
+  const violations = await violationsInScope(deps, req.sessionId);
+  const decision = decide(violations);
+  if (decision.kind !== 'deny' || req.envMatch !== null || deps.gates === undefined) {
+    return decision;
+  }
+  const cleared = await recheckViolations(deps.store, deps.gates, req.sessionId, violations);
+  return cleared ? decide(await violationsInScope(deps, req.sessionId)) : decision;
 }

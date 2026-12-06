@@ -25,6 +25,8 @@ const fakeStore = (violations: Violation[] = []): StorePort => ({
   resolveForFile: async () => 0,
   outstanding: async () => violations,
   prune: async () => 0,
+  escalate: async () => 0,
+  purgeResolved: async () => 0,
 });
 
 const cleanGates: GateRunner = {

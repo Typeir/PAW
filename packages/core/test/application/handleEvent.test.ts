@@ -56,6 +56,8 @@ const store = (violations: Violation[]): StorePort => ({
   resolveForFile: async () => 0,
   outstanding: async () => violations,
   prune: async () => 0,
+  escalate: async () => 0,
+  purgeResolved: async () => 0,
 });
 
 const deps = (over: Partial<HandleDeps> = {}): HandleDeps => ({
@@ -163,6 +165,19 @@ describe('handleEvent', () => {
 
   it('is a noop for a post-tool event with no gate runner', async () => {
     expect(await handleEvent(toolPost(), deps())).toEqual({ kind: 'noop' });
+  });
+
+  it('escalates on a session end when the switch is on, and not without one', async () => {
+    const escalated: string[] = [];
+    const recording = {
+      ...store([]),
+      escalate: async (sessionId: string) => escalated.push(sessionId),
+    };
+    const end: PawEvent = { type: 'session.end', sessionId: 's', reason: 'user_exit' };
+    expect(await handleEvent(end, deps({ store: recording }))).toEqual({ kind: 'noop' });
+    expect(escalated).toEqual([]);
+    await handleEvent(end, deps({ store: recording, escalates: async () => true }));
+    expect(escalated).toEqual(['s']);
   });
 
   it('is a noop for events it does not act on yet', async () => {

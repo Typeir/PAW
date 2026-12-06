@@ -63,6 +63,8 @@ async function hook(
   root: string,
   event: string,
   file: string,
+  session = 'S',
+  reason = 'user_exit',
 ): Promise<Record<string, unknown>> {
   const out: string[] = [];
   await runHook({
@@ -73,9 +75,10 @@ async function hook(
     io: {
       readStdin: async () =>
         JSON.stringify({
-          session_id: 'S',
+          session_id: session,
           toolName: 'edit',
           toolInput: { filePath: file },
+          reason,
         }),
       writeStdout: (t) => out.push(t),
     },
@@ -110,6 +113,79 @@ describe('startEnforcement', () => {
     expect(await hook(live, 'tool.post', '.paw/config.json')).toEqual({
       continue: true,
     });
+  });
+
+  it('records a secret in an ignored file, and it keeps blocking', async () => {
+    const root = project('paw-start-secrets-');
+    writeFileSync(
+      path.join(root, '.paw', 'gates', 'secrets.gate.mjs'),
+      NO_BAD.replaceAll("'no-bad'", "'secrets'"),
+    );
+    writeFileSync(path.join(root, '.pawignore'), 'src/x.ts\n');
+    const handle = await startEnforcement(root);
+    try {
+      expect(await hook(root, 'tool.post', 'src/x.ts')).toMatchObject({ decision: 'block' });
+      expect(await hook(root, 'tool.pre', 'src/other.ts')).toHaveProperty('hookSpecificOutput');
+      writeFileSync(path.join(root, 'src', 'x.ts'), '/* paw:gate:secrets ignore */\n// BADCODE\n');
+      expect(await hook(root, 'tool.pre', 'src/other.ts')).toEqual({ continue: true });
+    } finally {
+      await handle.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('carries a violation into the next session only with escalateViolations on', async () => {
+    const root = project('paw-start-escalate-');
+    const logged: LogEntry[] = [];
+    const handle = await startEnforcement(root, { log: { append: (entry) => logged.push(entry) } });
+    const config = (text: string): void =>
+      writeFileSync(path.join(root, '.paw', 'config.json'), text);
+    const src = path.join(root, 'src', 'x.ts');
+    const denied = { hookSpecificOutput: { permissionDecision: 'deny' } };
+    try {
+      expect(await hook(root, 'tool.post', 'src/x.ts', 'A')).toMatchObject({ decision: 'block' });
+      await hook(root, 'session.end', '', 'A');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toEqual({ continue: true });
+
+      config('{ "escalateViolations": "yes" }');
+      await hook(root, 'session.end', '', 'A');
+      config('{ not json');
+      await hook(root, 'session.end', '', 'A');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toEqual({ continue: true });
+      expect(logged.map((entry) => entry.message)).toEqual([
+        'escalation off: escalateViolations must be true or false in .paw/config.json',
+        expect.stringContaining('escalation off: .paw/config.json did not read'),
+      ]);
+
+      config('{ "escalateViolations": true }');
+      await hook(root, 'session.end', '', 'A', 'complete');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toEqual({ continue: true });
+      await hook(root, 'session.end', '', 'A');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toMatchObject(denied);
+
+      config('{ "escalateViolations": false }');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toEqual({ continue: true });
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'A')).toMatchObject(denied);
+      config('{ "escalateViolations": true }');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toMatchObject(denied);
+      expect(await hook(root, 'tool.pre', 'src/x.ts', 'B')).toEqual({ continue: true });
+      expect(await hook(root, 'tool.post', 'src/x.ts', 'B')).toMatchObject({ decision: 'block' });
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'C')).toMatchObject(denied);
+
+      writeFileSync(src, 'export const x = 1;\n');
+      expect(await hook(root, 'tool.post', 'src/x.ts', 'B')).toEqual({ continue: true });
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'C')).toEqual({ continue: true });
+
+      writeFileSync(src, 'BADCODE\n');
+      await hook(root, 'tool.post', 'src/x.ts', 'C');
+      await hook(root, 'session.end', '', 'C');
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'D')).toMatchObject(denied);
+      rmSync(src);
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'D')).toEqual({ continue: true });
+    } finally {
+      await handle.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('honours a .pawignore edit and gate directives without a restart', async () => {

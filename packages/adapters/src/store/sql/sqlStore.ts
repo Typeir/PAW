@@ -5,7 +5,7 @@
  * {@link SqlDriver}, build on Kysely. SQL come from schema Kysely
  * check; both engines share one implementation. Same semantics as
  * {@link createMemoryStore}: session see own
- * rows plus project-scoped ones, resolution match scope exactly —
+ * rows plus project-scoped ones, escalated ones on request, resolution match scope exactly —
  * clear file in one session must not retire other session's row for it.
  *
  * Session scope use `where('session_id', 'is', null)` for project rows and
@@ -21,7 +21,14 @@ import type { ConfigPort, StorePort, Violation } from '@paw/core';
 import { sql } from 'kysely';
 import type { SqlDriver } from './driver.js';
 import { createKysely, type Database } from './kyselyDialect.js';
-import { COPY_LEGACY_SQL, LEGACY_COLUMN, RETIRE_LEGACY_SQL, STORE_SCHEMA_SQL } from './schema.js';
+import {
+  ADD_ESCALATED_SQL,
+  COPY_LEGACY_SQL,
+  ESCALATED_COLUMN,
+  LEGACY_COLUMN,
+  RETIRE_LEGACY_SQL,
+  STORE_SCHEMA_SQL,
+} from './schema.js';
 
 /** Selected violation row, before map back to domain shape. */
 type ViolationRow = Pick<
@@ -51,7 +58,8 @@ function toViolation(row: ViolationRow): Violation {
 
 /**
  * Bring a database to the current schema. A pre-5.0 `violations` table is kept
- * as `violations_pre5` and its rows are copied.
+ * as `violations_pre5` and its rows are copied. A 5.0 table without
+ * {@link ESCALATED_COLUMN} gets the column.
  *
  * @param {SqlDriver} driver - Engine binding to execute against.
  */
@@ -59,6 +67,9 @@ function applySchema(driver: SqlDriver): void {
   const columns = driver.all('PRAGMA table_info(violations)').map((column) => column.name);
   if (!columns.includes(LEGACY_COLUMN)) {
     driver.exec(STORE_SCHEMA_SQL);
+    if (columns.length > 0 && !columns.includes(ESCALATED_COLUMN)) {
+      driver.exec(ADD_ESCALATED_SQL);
+    }
     return;
   }
   driver.exec('BEGIN');
@@ -81,23 +92,30 @@ export function createSqlStore(driver: SqlDriver): StorePort & ConfigPort {
   const now = sql<string>`datetime('now')`;
 
   return {
-    async unresolvedFor(sessionId: string | null): Promise<Violation[]> {
-      const base = db
+    async unresolvedFor(
+      sessionId: string | null,
+      withEscalated = false,
+    ): Promise<Violation[]> {
+      const rows = await db
         .selectFrom('violations')
         .select(VIOLATION_COLUMNS)
-        .where('resolved_at', 'is', null);
-      const scoped =
-        sessionId === null
-          ? base.where('session_id', 'is', null)
-          : base.where((eb) =>
-              eb.or([eb('session_id', '=', sessionId), eb('session_id', 'is', null)]),
-            );
-      return (await scoped.orderBy('id').execute()).map(toViolation);
+        .where('resolved_at', 'is', null)
+        .where((eb) =>
+          eb.or([
+            eb.and([eb('session_id', 'is', null), eb('escalated', '=', 0)]),
+            ...(sessionId === null ? [] : [eb('session_id', '=', sessionId)]),
+            ...(withEscalated ? [eb('escalated', '=', 1)] : []),
+          ]),
+        )
+        .orderBy('id')
+        .execute();
+      return rows.map(toViolation);
     },
 
     async raise(
       violations: readonly Violation[],
       sessionId: string | null,
+      escalated = false,
     ): Promise<void> {
       for (const violation of violations) {
         await db
@@ -108,6 +126,7 @@ export function createSqlStore(driver: SqlDriver): StorePort & ConfigPort {
             message: violation.message,
             indirect_fix: violation.indirectFix ? 1 : 0,
             session_id: sessionId,
+            escalated: escalated ? 1 : 0,
           })
           .execute();
       }
@@ -124,7 +143,7 @@ export function createSqlStore(driver: SqlDriver): StorePort & ConfigPort {
         .where('file_path', '=', filePath);
       const scoped =
         sessionId === null
-          ? base.where('session_id', 'is', null)
+          ? base.where((eb) => eb.or([eb('session_id', 'is', null), eb('escalated', '=', 1)]))
           : base.where('session_id', '=', sessionId);
       return Number((await scoped.executeTakeFirst()).numUpdatedRows);
     },
@@ -146,6 +165,26 @@ export function createSqlStore(driver: SqlDriver): StorePort & ConfigPort {
         .where('resolved_at', 'is', null);
       const scoped = filePath === null ? base : base.where('file_path', '=', filePath);
       return Number((await scoped.executeTakeFirst()).numUpdatedRows);
+    },
+
+    async escalate(sessionId: string): Promise<number> {
+      const marked = await db
+        .updateTable('violations')
+        .set({ escalated: 1 })
+        .where('resolved_at', 'is', null)
+        .where('session_id', '=', sessionId)
+        .where('escalated', '=', 0)
+        .where('indirect_fix', '=', 0)
+        .executeTakeFirst();
+      return Number(marked.numUpdatedRows);
+    },
+
+    async purgeResolved(days: number): Promise<number> {
+      const purged = await db
+        .deleteFrom('violations')
+        .where('resolved_at', '<', sql<string>`datetime('now', ${`-${days} days`})`)
+        .executeTakeFirst();
+      return Number(purged.numDeletedRows);
     },
 
     async getConfig(key: string): Promise<string | null> {

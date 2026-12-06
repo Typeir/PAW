@@ -107,6 +107,11 @@ describe('mergeConfig', () => {
     expect(merged.domains).toEqual(['a']);
   });
 
+  it.each([true, false])('keeps escalateViolations: %s, and does not add it', (on) => {
+    expect(mergeConfig({ escalateViolations: on }, FRESH).escalateViolations).toBe(on);
+    expect(mergeConfig({}, FRESH)).not.toHaveProperty('escalateViolations');
+  });
+
   it('drops a stale stamp so the result can be restamped', () => {
     const existing = JSON.parse(stampConfig({ root: 'custom' })) as Record<string, unknown>;
     expect(mergeConfig(existing, FRESH)[PAW_STAMP_KEY]).toBeUndefined();

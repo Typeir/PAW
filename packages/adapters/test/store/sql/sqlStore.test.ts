@@ -130,6 +130,46 @@ describe.each(DRIVERS)('createSqlStore over %s', (_name, open) => {
     expect(await store.outstanding()).toEqual([]);
   });
 
+  it('escalates the direct violations of one session', async () => {
+    await store.raise([v(), v({ filePath: 'src/lint.ts', indirectFix: true })], 'sess-1');
+    await store.raise([v({ filePath: 'src/b.ts' })], 'sess-2');
+    await store.raise([v({ filePath: 'src/fixed.ts' })], 'sess-1');
+    await store.resolveForFile('src/fixed.ts', 'sess-1');
+    expect(await store.escalate('sess-1')).toBe(1);
+    expect((await store.unresolvedFor('sess-3', true)).map((r) => r.filePath)).toEqual(['src/a.ts']);
+    expect((await store.unresolvedFor(null, true)).map((r) => r.filePath)).toEqual(['src/a.ts']);
+    expect(await store.unresolvedFor('sess-3')).toEqual([]);
+    expect((await store.unresolvedFor('sess-1')).map((r) => r.filePath)).toEqual(['src/a.ts', 'src/lint.ts']);
+    expect(await store.escalate('sess-1')).toBe(0);
+  });
+
+  it('clears escalated violations with the project scope, not with another session', async () => {
+    await store.raise([v()], 'sess-1');
+    await store.escalate('sess-1');
+    await store.raise([v({ filePath: 'src/b.ts' })], null, true);
+    expect(await store.unresolvedFor(null)).toEqual([]);
+    expect(await store.unresolvedFor('sess-2', true)).toHaveLength(2);
+    expect(await store.resolveForFile('src/a.ts', 'sess-2')).toBe(0);
+    expect(await store.resolveForFile('src/a.ts', null)).toBe(1);
+    expect(await store.resolveForFile('src/b.ts', null)).toBe(1);
+    expect(await store.outstanding()).toEqual([]);
+  });
+
+  it('purges what was resolved before the retention, and nothing unresolved', async () => {
+    await store.raise([v(), v({ filePath: 'src/recent.ts' })], 'sess-1');
+    await store.prune(null);
+    await store.raise([v({ filePath: 'src/open.ts' })], 'sess-1');
+    driver.run(
+      "UPDATE violations SET resolved_at = datetime('now', '-31 days') WHERE file_path = ?",
+      ['src/a.ts'],
+    );
+    expect(await store.purgeResolved(30)).toBe(1);
+    expect(driver.all('SELECT file_path FROM violations ORDER BY id', [])).toEqual([
+      { file_path: 'src/recent.ts' },
+      { file_path: 'src/open.ts' },
+    ]);
+  });
+
   it('takes over a pre-5.0 database, keeping its rows and its old table', async () => {
     const old = await open();
     old.exec(`CREATE TABLE violations (
@@ -146,6 +186,21 @@ describe.each(DRIVERS)('createSqlStore over %s', (_name, open) => {
       await taken.prune('src/a.ts');
     }
     expect(old.all('SELECT hook_event FROM violations_pre5')).toEqual([{ hook_event: 'PostToolUse' }]);
+  });
+
+  it('adds the escalated column to a 5.0 table that lacks it', async () => {
+    const old = await open();
+    old.exec(`CREATE TABLE violations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, file_path TEXT NOT NULL, rule TEXT NOT NULL,
+      message TEXT NOT NULL, indirect_fix INTEGER NOT NULL DEFAULT 0, session_id TEXT, resolved_at TEXT);
+      INSERT INTO violations (file_path, rule, message, session_id) VALUES ('src/a.ts', 'r', 'm', 'sess-1');`);
+    for (const reopened of [createSqlStore(old), createSqlStore(old)]) {
+      expect(await reopened.unresolvedFor('sess-1')).toHaveLength(1);
+      expect(await reopened.unresolvedFor('sess-2', true)).toEqual([]);
+    }
+    const upgraded = createSqlStore(old);
+    expect(await upgraded.escalate('sess-1')).toBe(1);
+    expect(await upgraded.unresolvedFor('sess-2', true)).toHaveLength(1);
   });
 
   it('reads back config it wrote', async () => {
