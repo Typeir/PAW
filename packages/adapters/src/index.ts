@@ -21,6 +21,7 @@ export { createNodeGateRunner } from './gate/nodeGateRunner.js';
 export { createNodeFs } from './file/nodeFs.js';
 export { createNodeFileTree } from './file/nodeFileTree.js';
 export { createNodePawIgnore } from './file/nodePawIgnore.js';
+export { gitIgnored } from './file/nodeGitIgnored.js';
 export { createNodeProcess } from './process/nodeProcess.js';
 export { createMemoryStore } from './store/memoryStore.js';
 export { createSqlStore } from './store/sql/sqlStore.js';

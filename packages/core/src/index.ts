@@ -66,7 +66,7 @@ export type {
   HealthReport,
   QualityGate,
 } from './domain/gate.js';
-export { GATE_FILE, countGateFiles } from './domain/gate.js';
+export { GATE_ERROR_RULE, GATE_FILE, SECRETS_GATE_ID, countGateFiles } from './domain/gate.js';
 
 export { validateConfig } from './domain/config.js';
 export type { ConfigDocument, ConfigProblem, PawConfig } from './domain/config.js';

@@ -1,9 +1,9 @@
 /**
  * PAW Apply Ignores
  *
- * @fileoverview Drop the gate findings a repo ignores: those on a `.pawignore`d
- * file, and those a `paw:gate:` directive in the file suppresses. Every gate is
- * treated alike, a secrets gate included.
+ * @fileoverview Drop the gate findings a repo ignores: those on an ignored file,
+ * and those a `paw:gate:` directive in the file suppresses. The caller decides
+ * which files a gate ignores; directives apply to every gate.
  *
  * @module @paw/core/application/applyIgnores
  * @version 0.0.0

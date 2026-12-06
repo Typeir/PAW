@@ -585,6 +585,34 @@ describe('cli gates (e2e)', () => {
     expect(failed.stdout).toContain('src/real.ts');
     expect(failed.stdout).not.toMatch(/ignored\.ts|directive\.ts/);
   }, 60000);
+
+  it('finds a secret at commit in an ignored folder and in .paw', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'paw-secrets-'));
+    git(root, 'init', '-q');
+    expect((await runCliIn(root, 'init')).code).toBe(0);
+    const secrets = NO_BAD.replaceAll("'no-bad'", "'secrets'").replace("['.ts']", "['.ts', '.json']").replace("targetFiles(['.ts'])", "targetFiles(['.ts', '.json'])");
+    mkdirSync(join(root, '.paw', 'gates'), { recursive: true });
+    mkdirSync(join(root, 'tests'));
+    writeFileSync(join(root, '.paw', 'gates', 'secrets.gate.mjs'), secrets, 'utf8');
+    writeFileSync(join(root, '.pawignore'), 'tests\n', 'utf8');
+    git(root, 'add', '-A');
+    const env = envWithPawShim();
+    expect(() => gitWith(env, root, 'commit', '-q', '-m', 'clean')).not.toThrow();
+
+    writeFileSync(join(root, 'tests', 'fixture.ts'), 'BADCODE\n', 'utf8');
+    writeFileSync(join(root, '.paw', 'notes.json'), '"BADCODE"\n', 'utf8');
+    git(root, 'add', '-A');
+    let refused = '';
+    try {
+      gitWith(env, root, 'commit', '-q', '-m', 'bad');
+    } catch (err) {
+      const e = err as { stdout: string; stderr: string };
+      refused = `${e.stdout}${e.stderr}`;
+    }
+    expect(refused).toContain('tests/fixture.ts');
+    expect(refused).toContain('.paw/notes.json');
+    expect(git(root, 'log', '--format=%s')).toBe('clean\n');
+  }, 120000);
 });
 
 describe('cli init (e2e)', () => {

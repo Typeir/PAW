@@ -15,6 +15,17 @@
  */
 
 /**
+ * Id of the gate that scans for secrets. `.pawignore` and the built-in skips do
+ * not apply to it.
+ */
+export const SECRETS_GATE_ID = 'secrets';
+
+/**
+ * Rule id of the finding a gate that threw leaves behind.
+ */
+export const GATE_ERROR_RULE = 'gate-error';
+
+/**
  * Logical grouping for quality gates. Ports let run subsets of checks
  * (e.g. only `code-quality` gates).
  */

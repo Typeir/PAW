@@ -143,15 +143,21 @@ describe('createNodeGateRunner ignores', () => {
 `;
 
   /**
-   * Write a project whose gate reports three files whatever it is given.
+   * Ordinary gate with the same findings as the secrets gate.
+   */
+  const ORDINARY = SCANS_ALL.replaceAll("'secrets'", "'ordinary'");
+
+  /**
+   * Write a project whose gates report three files whatever they are given.
    *
    * @param name - Project directory name.
    * @param body - Text of `src/b.ts`.
    */
   const project = (name: string, body: string): string => {
     const proj = path.join(root, name);
-    gate(proj, 'secrets.gate.mjs', SCANS_ALL);
-    gate(proj, 'no-bad.gate.mjs', NO_BAD);
+    gate(proj, 'a-no-bad.gate.mjs', NO_BAD);
+    gate(proj, 'b-ordinary.gate.mjs', ORDINARY);
+    gate(proj, 'c-secrets.gate.mjs', SCANS_ALL);
     src(proj, 'b.ts', body);
     mkdirSync(path.join(proj, 'src', 'gen', 'deep'), { recursive: true });
     writeFileSync(path.join(proj, 'src', 'gen', 'deep', 'a.ts'), 'BADCODE');
@@ -166,26 +172,62 @@ describe('createNodeGateRunner ignores', () => {
    */
   const reported = async (proj: string): Promise<string[]> => {
     const report = await createNodeGateRunner(proj).runForFiles(['src/gen/deep/a.ts', 'src/b.ts']);
-    expect(report.changedFiles).toEqual(['src/b.ts']);
+    expect(report.changedFiles).toEqual(['src/gen/deep/a.ts', 'src/b.ts']);
     return report.gates.flatMap((g) => g.findings.map((f) => `${g.gate}:${f.file}`));
   };
 
-  it('drops ignored files, and keeps findings on other files and on missing ones', async () => {
+  it('drops ignored files for every gate but the secrets gate', async () => {
     expect(await reported(project('ign-file', '\nBADCODE'))).toEqual([
       'no-bad:src/b.ts',
+      'ordinary:src/b.ts',
+      'ordinary:src/gone.ts',
+      'secrets:src/gen/deep/a.ts',
       'secrets:src/b.ts',
       'secrets:src/gone.ts',
     ]);
   });
 
+  it('runs only the secrets gate when every file is ignored', async () => {
+    const proj = project('ign-only', 'ok');
+    const report = await createNodeGateRunner(proj).runForFiles(['src/gen/deep/a.ts']);
+    expect(report.gates.map((g) => [g.gate, g.passed, g.stats.filesChecked])).toEqual([
+      ['no-bad', true, 0],
+      ['ordinary', true, 0],
+      ['secrets', false, 0],
+    ]);
+  });
+
+  it('gives the secrets gate tracked .paw files, and no file git ignores', async () => {
+    const proj = path.join(root, 'secrets-scope');
+    mkdirSync(path.join(proj, '.paw'), { recursive: true });
+    gate(proj, 'secrets.gate.mjs', NO_BAD.replaceAll("'no-bad'", "'secrets'"));
+    writeFileSync(path.join(proj, '.gitignore'), 'out/\n');
+    writeFileSync(path.join(proj, '.paw', 'tracked.ts'), 'BADCODE');
+    mkdirSync(path.join(proj, 'out'));
+    writeFileSync(path.join(proj, 'out', 'built.ts'), 'BADCODE');
+    execSync('git init -q && git add -A', { cwd: proj });
+    const report = await createNodeGateRunner(proj).runForFiles(['.paw/tracked.ts', 'out/built.ts']);
+    expect(report.gates[0].findings.map((f) => f.file)).toEqual(['.paw/tracked.ts']);
+  });
+
   it('applies a directive to its own gate only', async () => {
     const proj = project('ign-gate', '/* paw:gate:secrets:leak ignore-nextline */\nBADCODE');
-    expect(await reported(proj)).toEqual(['no-bad:src/b.ts', 'secrets:src/gone.ts']);
+    expect(await reported(proj)).toEqual([
+      'no-bad:src/b.ts',
+      'ordinary:src/b.ts',
+      'ordinary:src/gone.ts',
+      'secrets:src/gen/deep/a.ts',
+      'secrets:src/gone.ts',
+    ]);
   });
 
   it('silences every gate with the wildcard, a secrets gate included', async () => {
     const proj = project('ign-all', '/* paw:gate:* ignore */\nBADCODE');
-    expect(await reported(proj)).toEqual(['secrets:src/gone.ts']);
+    expect(await reported(proj)).toEqual([
+      'ordinary:src/gone.ts',
+      'secrets:src/gen/deep/a.ts',
+      'secrets:src/gone.ts',
+    ]);
   });
 });
 

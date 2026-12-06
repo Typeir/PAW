@@ -5,7 +5,8 @@
  * and warm {@link module:@paw/adapters/gate/gateCache}. Build single-file
  * {@link GateContext}, run each gate (catch throw as critical
  * `gate-error`), assemble {@link HealthReport}. `.pawignore`d files reach no
- * gate; findings the repo ignores are dropped by {@link applyIgnores}. Gate-module loading —
+ * gate but the secrets gate, which gets every file git does not ignore;
+ * findings the repo ignores are dropped by {@link applyIgnores}. Gate-module loading —
  * import-per-call vs cache with mtime-invalidation — stay with each loader.
  * Downstream steps live here.
  *
@@ -25,7 +26,8 @@ import type {
   QualityGate,
 } from '@paw/core';
 
-import { applyIgnores } from '@paw/core';
+import { applyIgnores, GATE_ERROR_RULE, SECRETS_GATE_ID } from '@paw/core';
+import { gitIgnored } from '../file/nodeGitIgnored.js';
 import { createNodePawIgnore } from '../file/nodePawIgnore.js';
 
 export { GATE_FILE } from '@paw/core';
@@ -85,25 +87,76 @@ function singleFileContext(
 }
 
 /**
+ * Which of the given paths a gate may not see.
+ *
+ * @callback IgnoredPaths
+ * @param {readonly string[]} paths - Repo-relative paths.
+ * @returns {ReadonlySet<string>} The ignored ones.
+ */
+type IgnoredPaths = (paths: readonly string[]) => ReadonlySet<string>;
+
+/**
+ * Paths one kind of gate runs on.
+ *
+ * @interface GateScope
+ * @property {IgnoredPaths} ignored - Ignore rule of the scope.
+ * @property {readonly string[]} paths - Given paths the rule leaves.
+ * @property {GateContext} context - Context over those paths.
+ */
+interface GateScope {
+  readonly ignored: IgnoredPaths;
+  readonly paths: readonly string[];
+  readonly context: GateContext;
+}
+
+/**
+ * Build the scope an ignore rule leaves.
+ *
+ * @param {string} rootDir - Absolute project root.
+ * @param {readonly string[]} relativePaths - Given paths, `/`-separated.
+ * @param {IgnoredPaths} ignored - Ignore rule.
+ * @returns {GateScope} Scope.
+ */
+function scopeOf(
+  rootDir: string,
+  relativePaths: readonly string[],
+  ignored: IgnoredPaths,
+): GateScope {
+  const skipped = ignored(relativePaths);
+  const paths = relativePaths.filter((file) => !skipped.has(file));
+  return { ignored, paths, context: singleFileContext(rootDir, paths) };
+}
+
+/**
  * Run one gate. Derive `passed` from the findings left after ignores; contain
- * any throw as critical `gate-error`, which no directive suppresses.
+ * any throw as critical `gate-error`, which no directive suppresses. A gate with
+ * no path left to see does not run and passes.
  *
  * @param {QualityGate} gate - Gate to run.
- * @param {GateContext} context - Shared context.
- * @param {(path: string) => boolean} isIgnored - True when a repo-relative path is ignored.
+ * @param {GateScope} scope - Paths the gate runs on.
  * @returns {Promise<GateResult>} Gate's result.
  */
 async function runGate(
   gate: QualityGate,
-  context: GateContext,
-  isIgnored: (path: string) => boolean,
+  { ignored, paths, context }: GateScope,
 ): Promise<GateResult> {
+  if (paths.length === 0) {
+    return {
+      gate: gate.id,
+      passed: true,
+      severity: 'info',
+      findings: [],
+      stats: { filesChecked: 0, findingsCount: 0, durationMs: 0 },
+    };
+  }
   const start = performance.now();
   try {
     const result = await gate.check(context);
-    const findings = await applyIgnores(gate.id, result.findings ?? [], {
-      isIgnored,
-      readFile: (path) => context.readFile(path),
+    const reported = result.findings ?? [];
+    const skipped = ignored([...new Set(reported.map((finding) => finding.file))]);
+    const findings = await applyIgnores(gate.id, reported, {
+      isIgnored: (file) => skipped.has(file),
+      readFile: (file) => context.readFile(file),
     });
     return {
       gate: gate.id,
@@ -124,7 +177,7 @@ async function runGate(
       findings: [
         {
           file: gate.id,
-          rule: 'gate-error',
+          rule: GATE_ERROR_RULE,
           message: (err instanceof Error ? err.message : String(err)).slice(0, 300),
           suggestion: 'Check gate implementation',
         },
@@ -168,7 +221,7 @@ function assemble(
 
 /**
  * Run already-loaded gates against edited files, assemble report.
- * Shared by both loaders. `.pawignore`d files are left out.
+ * Shared by both loaders. The report names the files at least one gate could see.
  *
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Edited paths relative to root.
@@ -180,12 +233,22 @@ export async function executeGates(
   relativePaths: readonly string[],
   gates: readonly QualityGate[],
 ): Promise<HealthReport> {
-  const isIgnored = createNodePawIgnore(rootDir);
-  const gated = relativePaths.filter((path) => !isIgnored(path));
-  const context = singleFileContext(rootDir, gated);
+  const given = relativePaths.map((file) => file.replace(/\\/g, '/'));
+  const isPawIgnored = createNodePawIgnore(rootDir);
+  const general = scopeOf(
+    rootDir,
+    given,
+    (paths) => new Set(paths.filter((file) => isPawIgnored(file))),
+  );
+  const seen = new Set(general.paths);
   const results: GateResult[] = [];
   for (const gate of gates) {
-    results.push(await runGate(gate, context, isIgnored));
+    const scope =
+      gate.id === SECRETS_GATE_ID
+        ? scopeOf(rootDir, given, (paths) => gitIgnored(rootDir, paths))
+        : general;
+    scope.paths.forEach((file) => seen.add(file));
+    results.push(await runGate(gate, scope));
   }
-  return assemble(results, gated);
+  return assemble(results, given.filter((file) => seen.has(file)));
 }
