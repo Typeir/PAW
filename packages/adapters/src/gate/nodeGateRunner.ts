@@ -43,16 +43,29 @@ async function loadGates(gatesDir: string): Promise<QualityGate[]> {
 }
 
 /**
+ * {@link GateRunner} that can also run over the index.
+ *
+ * @interface CommitGateRunner
+ * @property {(relativePaths: readonly string[], stagedDeletions?: readonly string[]) => Promise<HealthReport>} runForFiles - Run every gate against these project-relative paths; `stagedDeletions` names the paths the index deletes and makes it a run over the index.
+ */
+export interface CommitGateRunner extends GateRunner {
+  runForFiles(
+    relativePaths: readonly string[],
+    stagedDeletions?: readonly string[],
+  ): Promise<HealthReport>;
+}
+
+/**
  * Create cold {@link GateRunner} bound to project root.
  *
  * @param {string} rootDir - Absolute project root; gates live under `.paw/gates`.
- * @returns {GateRunner} Runner that import and gate each call.
+ * @returns {CommitGateRunner} Runner that import and gate each call.
  */
-export function createNodeGateRunner(rootDir: string): GateRunner {
+export function createNodeGateRunner(rootDir: string): CommitGateRunner {
   return {
-    async runForFiles(relativePaths: readonly string[]): Promise<HealthReport> {
+    async runForFiles(relativePaths, stagedDeletions): Promise<HealthReport> {
       const gates = await loadGates(path.join(rootDir, '.paw', 'gates'));
-      return executeGates(rootDir, relativePaths, gates);
+      return executeGates(rootDir, relativePaths, gates, stagedDeletions);
     },
   };
 }

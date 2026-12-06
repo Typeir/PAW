@@ -4,8 +4,9 @@
  * @fileoverview Gate-run shared by cold {@link module:@paw/adapters/gate/nodeGateRunner}
  * and warm {@link module:@paw/adapters/gate/gateCache}. Build single-file
  * {@link GateContext}, run each gate (catch throw as critical
- * `gate-error`), assemble {@link HealthReport}. `.pawignore`d files reach no
- * gate but the secrets gate, which gets every file git does not ignore;
+ * `gate-error`), assemble {@link HealthReport}. `.pawignore`d files reach only
+ * the secrets gate and gates that declare `everyFile`, which get every file git
+ * does not ignore;
  * findings the repo ignores are dropped by {@link applyIgnores}. Gate-module loading —
  * import-per-call vs cache with mtime-invalidation — stay with each loader.
  * Downstream steps live here.
@@ -37,11 +38,13 @@ export { GATE_FILE } from '@paw/core';
  *
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Edited paths relative to root.
+ * @param {ReadonlySet<string>} [deleted] - Paths the index deletes; given when the run covers the index.
  * @returns {GateContext} Context, changed-only mode over those paths.
  */
 function singleFileContext(
   rootDir: string,
   relativePaths: readonly string[],
+  deleted?: ReadonlySet<string>,
 ): GateContext {
   const changed = new Set(relativePaths.map((f) => f.replace(/\\/g, '/')));
   const cache = new Map<string, string>();
@@ -49,10 +52,10 @@ function singleFileContext(
     rootDir,
     mode: 'changed-only',
     changedFiles: changed,
-    staged: false,
+    staged: deleted !== undefined,
     async targetFiles(appliesTo: string[]): Promise<string[]> {
-      const matched = [...changed].filter((f) =>
-        appliesTo.some((ext) => f.endsWith(ext)),
+      const matched = [...changed].filter(
+        (f) => !deleted?.has(f) && appliesTo.some((ext) => f.endsWith(ext)),
       );
       const existing: string[] = [];
       for (const f of matched) {
@@ -115,22 +118,25 @@ interface GateScope {
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Given paths, `/`-separated.
  * @param {IgnoredPaths} ignored - Ignore rule.
+ * @param {ReadonlySet<string>} [deleted] - Paths the index deletes; given when the run covers the index.
  * @returns {GateScope} Scope.
  */
 function scopeOf(
   rootDir: string,
   relativePaths: readonly string[],
   ignored: IgnoredPaths,
+  deleted?: ReadonlySet<string>,
 ): GateScope {
   const skipped = ignored(relativePaths);
   const paths = relativePaths.filter((file) => !skipped.has(file));
-  return { ignored, paths, context: singleFileContext(rootDir, paths) };
+  return { ignored, paths, context: singleFileContext(rootDir, paths, deleted) };
 }
 
 /**
  * Run one gate. Derive `passed` from the findings left after ignores; contain
  * any throw as critical `gate-error`, which no directive suppresses. A gate with
- * no path left to see does not run and passes.
+ * no path left to see does not run and passes. A gate that declares `noDirectives`
+ * keeps every finding on a file it may see.
  *
  * @param {QualityGate} gate - Gate to run.
  * @param {GateScope} scope - Paths the gate runs on.
@@ -154,10 +160,12 @@ async function runGate(
     const result = await gate.check(context);
     const reported = result.findings ?? [];
     const skipped = ignored([...new Set(reported.map((finding) => finding.file))]);
-    const findings = await applyIgnores(gate.id, reported, {
-      isIgnored: (file) => skipped.has(file),
-      readFile: (file) => context.readFile(file),
-    });
+    const findings = gate.noDirectives
+      ? reported.filter((finding) => !skipped.has(finding.file))
+      : await applyIgnores(gate.id, reported, {
+          isIgnored: (file) => skipped.has(file),
+          readFile: (file) => context.readFile(file),
+        });
     return {
       gate: gate.id,
       passed: findings.length === 0,
@@ -222,33 +230,44 @@ function assemble(
 /**
  * Run already-loaded gates against edited files, assemble report.
  * Shared by both loaders. The report names the files at least one gate could see.
+ * A path the index deletes was tracked, so git does not ignore it, and only a
+ * gate that declares `deletions` gets it.
  *
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Edited paths relative to root.
  * @param {readonly QualityGate[]} gates - Gates to run.
+ * @param {readonly string[]} [stagedDeletions] - Paths the index deletes, `/`-separated; given when the run covers the index.
  * @returns {Promise<HealthReport>} Report.
  */
 export async function executeGates(
   rootDir: string,
   relativePaths: readonly string[],
   gates: readonly QualityGate[],
+  stagedDeletions?: readonly string[],
 ): Promise<HealthReport> {
   const given = relativePaths.map((file) => file.replace(/\\/g, '/'));
+  const deleted = stagedDeletions && new Set(stagedDeletions);
+  const withDeletions = [...given, ...(deleted ?? [])];
   const isPawIgnored = createNodePawIgnore(rootDir);
-  const general = scopeOf(
-    rootDir,
-    given,
-    (paths) => new Set(paths.filter((file) => isPawIgnored(file))),
-  );
+  const pawSkips: IgnoredPaths = (paths) => new Set(paths.filter((file) => isPawIgnored(file)));
+  const gitSkips: IgnoredPaths = (paths) =>
+    gitIgnored(rootDir, paths.filter((file) => !deleted?.has(file)));
+  const general = scopeOf(rootDir, given, pawSkips, deleted);
   const seen = new Set(general.paths);
   const results: GateResult[] = [];
   for (const gate of gates) {
+    const everyFile = gate.everyFile || gate.id === SECRETS_GATE_ID;
     const scope =
-      gate.id === SECRETS_GATE_ID
-        ? scopeOf(rootDir, given, (paths) => gitIgnored(rootDir, paths))
+      everyFile || gate.deletions
+        ? scopeOf(
+            rootDir,
+            gate.deletions ? withDeletions : given,
+            everyFile ? gitSkips : pawSkips,
+            deleted,
+          )
         : general;
     scope.paths.forEach((file) => seen.add(file));
     results.push(await runGate(gate, scope));
   }
-  return assemble(results, given.filter((file) => seen.has(file)));
+  return assemble(results, withDeletions.filter((file) => seen.has(file)));
 }

@@ -231,6 +231,92 @@ describe('createNodeGateRunner ignores', () => {
   });
 });
 
+describe('createNodeGateRunner declarations', () => {
+  /**
+   * Gate that reports every path it gets, the paths it may read, and whether the run covers the index.
+   *
+   * @param id - Gate id.
+   * @param declared - Extra declaration source.
+   */
+  const echo = (id: string, declared = ''): string => `export const gate = {
+  id: '${id}', name: 'Echo', port: 'custom', severity: 'critical', appliesTo: ['.ts'], ${declared}
+  async check(ctx) {
+    const readable = await ctx.targetFiles(['.ts']);
+    const findings = [...ctx.changedFiles].map((file) => ({ file, rule: 'seen', message: [readable.includes(file) ? 'readable' : 'gone', ctx.staged ? 'staged' : 'edited'].join(' ') }));
+    return { gate: '${id}', passed: false, severity: 'critical', findings };
+  },
+};
+`;
+
+  /**
+   * Write a git project with one ignored source, one plain source, and the given gates.
+   *
+   * @param name - Project directory name.
+   * @param gates - Gate source by id.
+   */
+  const project = (name: string, gates: Record<string, string>): string => {
+    const proj = path.join(root, name);
+    for (const [id, body] of Object.entries(gates)) {
+      gate(proj, `${id}.gate.mjs`, body);
+    }
+    src(proj, 'plain.ts', 'ok');
+    src(proj, 'ignored.ts', '/* paw:gate:* ignore */');
+    writeFileSync(path.join(proj, '.pawignore'), 'ignored.ts\ngone\n');
+    writeFileSync(path.join(proj, '.gitignore'), 'gone/\nout/\n');
+    execSync('git init -q && git add -A', { cwd: proj });
+    return proj;
+  };
+
+  /**
+   * Findings of a run as `gate file message`.
+   *
+   * @param proj - Absolute project root.
+   * @param files - Changed paths.
+   * @param deleted - Paths the index deletes; omit for a run outside a commit.
+   */
+  const run = async (proj: string, files: string[], deleted?: string[]): Promise<string[]> => {
+    const report = await createNodeGateRunner(proj).runForFiles(files, deleted);
+    return report.gates.flatMap((g) => g.findings.map((f) => `${g.gate} ${f.file} ${f.message}`));
+  };
+
+  it('gives a gate with everyFile the files .pawignore covers, and none git ignores', async () => {
+    const proj = project('decl-every', { all: echo('all', 'everyFile: true, noDirectives: true,'), some: echo('some') });
+    expect(await run(proj, ['src/plain.ts', 'src/ignored.ts', 'out/built.ts'])).toEqual([
+      'all src/plain.ts readable edited',
+      'all src/ignored.ts readable edited',
+      'some src/plain.ts readable edited',
+      'some out/built.ts gone edited',
+    ]);
+  });
+
+  it('keeps the scope of a secrets gate that declares nothing or everyFile: false', async () => {
+    for (const declared of ['', 'everyFile: false,']) {
+      const proj = project(`decl-secrets-${declared.length}`, { secrets: echo('secrets', declared) });
+      writeFileSync(path.join(proj, 'src', 'ignored.ts'), 'ok');
+      expect(await run(proj, ['src/ignored.ts'], ['gone/a.ts'])).toEqual(['secrets src/ignored.ts readable staged']);
+    }
+  });
+
+  it('drops a directive only for the gate that refuses directives', async () => {
+    const proj = project('decl-directive', { firm: echo('firm', 'everyFile: true, noDirectives: true,'), soft: echo('soft', 'everyFile: true,') });
+    expect(await run(proj, ['src/ignored.ts'])).toEqual(['firm src/ignored.ts readable edited']);
+  });
+
+  it('gives staged deletions only to a gate that asks, whatever git ignores now', async () => {
+    const proj = project('decl-deleted', {
+      a: echo('a', 'deletions: true, everyFile: true,'),
+      b: echo('b', 'deletions: true,'),
+      c: echo('c'),
+      d: echo('d', 'everyFile: true,'),
+    });
+    expect(await run(proj, [], ['gone/x.ts', 'src/plain.ts'])).toEqual([
+      'a gone/x.ts gone staged',
+      'a src/plain.ts gone staged',
+      'b src/plain.ts gone staged',
+    ]);
+  });
+});
+
 describe('createNodeGateRunner', () => {
   it('passes a clean file across every gate', async () => {
     const report = await createNodeGateRunner(path.join(root, 'main')).runForFiles(['src/clean.ts']);

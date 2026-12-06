@@ -1,7 +1,7 @@
 /**
  * PAW CLI — gates command.
  *
- * @fileoverview `paw gates` run repo quality gates, diff-scoped. Default to working-tree change set (unstaged + staged + untracked); `--staged` narrow to index for pre-commit check. Both feed `@paw/adapters` node runner pawd use on hook.
+ * @fileoverview `paw gates` run repo quality gates, diff-scoped. Default to working-tree change set (unstaged + staged + untracked); `--staged` narrow to index for pre-commit check, paths the commit deletes included. Both feed `@paw/adapters` node runner pawd use on hook.
  *
  * @module @paw/cli/infrastructure/commands/gates
  * @version 0.0.0
@@ -15,41 +15,55 @@ import { parseArgs } from '../../domain/context.js';
 import { formatGateReport } from '../../domain/format.js';
 
 /**
- * Run git command under root, return non-empty slash-normalised lines, or empty list when git missing or command fail.
+ * Paths a git command lists, or empty list when git missing or command fail. `-z` keeps names as they are; without it git quotes any name outside ASCII.
  *
  * @param {string} root - repository root.
- * @param {readonly string[]} args - git arguments.
- * @returns {string[]} output lines.
+ * @param {readonly string[]} args - git arguments; the command must accept `-z`.
+ * @returns {string[]} project-relative paths, `/`-separated.
  */
-function gitLines(root: string, args: readonly string[]): string[] {
+function gitPaths(root: string, args: readonly string[]): string[] {
   try {
-    return execFileSync('git', [...args], { cwd: root, encoding: 'utf8' })
-      .split('\n')
-      .map((line) => line.trim().replace(/\\/g, '/'))
-      .filter((line) => line.length > 0);
+    return execFileSync('git', [...args, '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\0')
+      .filter((path) => path.length > 0);
   } catch {
     return [];
   }
 }
 
 /**
- * Resolve diff-scoped file set: working-tree changes, or staged index.
+ * Paths a gate run covers.
+ *
+ * @interface GatedFiles
+ * @property {readonly string[]} files - Changed paths.
+ * @property {readonly string[]} [deleted] - Paths the index deletes; present for the staged scope only.
+ */
+interface GatedFiles {
+  readonly files: readonly string[];
+  readonly deleted?: readonly string[];
+}
+
+/**
+ * Resolve diff-scoped file set: working-tree changes, or staged index. The old path of a staged rename counts as deleted.
  *
  * @param {string} root - repository root.
  * @param {'changed' | 'staged'} scope - which diff to resolve.
- * @returns {string[]} deduped, project-relative paths.
+ * @returns {GatedFiles} deduped, project-relative paths.
  */
-function resolveFiles(root: string, scope: 'changed' | 'staged'): string[] {
+function resolveFiles(root: string, scope: 'changed' | 'staged'): GatedFiles {
   if (scope === 'staged') {
-    return [...new Set(gitLines(root, ['diff', '--cached', '--name-only', '--diff-filter=ACMR']))];
+    const staged = ['diff', '--cached', '--name-only'];
+    return {
+      files: gitPaths(root, [...staged, '--diff-filter=ACMR']),
+      deleted: gitPaths(root, [...staged, '--no-renames', '--diff-filter=D']),
+    };
   }
-  return [
-    ...new Set([
-      ...gitLines(root, ['diff', '--name-only', 'HEAD']),
-      ...gitLines(root, ['diff', '--cached', '--name-only']),
-      ...gitLines(root, ['ls-files', '--others', '--exclude-standard']),
-    ]),
-  ];
+  const changed = new Set([
+    ...gitPaths(root, ['diff', '--name-only', 'HEAD']),
+    ...gitPaths(root, ['diff', '--cached', '--name-only']),
+    ...gitPaths(root, ['ls-files', '--others', '--exclude-standard']),
+  ]);
+  return { files: [...changed] };
 }
 
 /**
@@ -66,12 +80,12 @@ export async function runGates(
   const args = parseArgs(rest, []);
   const scope = args.flags.has('staged') ? 'staged' : 'changed';
   const root = process.cwd();
-  const files = resolveFiles(root, scope);
-  if (files.length === 0) {
+  const { files, deleted } = resolveFiles(root, scope);
+  if (files.length === 0 && !deleted?.length) {
     print([`gates: nothing ${scope} to check`]);
     return 0;
   }
-  const report = await createNodeGateRunner(root).runForFiles(files);
+  const report = await createNodeGateRunner(root).runForFiles(files, deleted);
   print(formatGateReport(report));
   return report.overall === 'PASS' ? 0 : 1;
 }
