@@ -10,8 +10,9 @@
  * `SessionEnd` is the session end, whatever its reason; `Stop` ends a turn and
  * is no PAW event.
  *
- * This connector renders decisions only. Denying a tool is an exit code, owned
- * by the CLI shell that writes this output.
+ * A subagent's payload carries its parent's `session_id` plus its own `agent_id`,
+ * so violations are shared by the whole session. A finding after an edit is a
+ * top-level `decision: "block"`; the edit stays, Claude gets the reason.
  *
  * @module @paw/connectors/claudeHooks
  * @version 0.0.0
@@ -55,7 +56,8 @@ function tagged(
 }
 
 /**
- * Claude Code tools that never write a file.
+ * Claude Code tools that write no project file themselves. The tools of an agent
+ * that one of them starts run their own hooks.
  */
 const READ_ONLY_TOOLS: readonly string[] = [
   'Read',
@@ -63,8 +65,24 @@ const READ_ONLY_TOOLS: readonly string[] = [
   'Glob',
   'WebFetch',
   'WebSearch',
-  'TodoWrite',
+  'LSP',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
   'ToolSearch',
+  'TodoWrite',
+  'TaskCreate',
+  'TaskGet',
+  'TaskList',
+  'TaskUpdate',
+  'TaskStop',
+  'AskUserQuestion',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'Agent',
+  'ListAgents',
+  'SendMessage',
+  'SubagentHandback',
+  'Skill',
 ];
 
 /**
@@ -143,7 +161,7 @@ export const claudeHooksConnector: HostConnector = {
       case 'context':
         return tagged(hookEventName, { additionalContext: response.additionalContext });
       case 'block':
-        return tagged(hookEventName, { additionalContext: response.reason });
+        return { decision: 'block', reason: response.reason };
       default:
         return {};
     }
