@@ -1,9 +1,11 @@
+// @ts-check
 /**
  * PAW Enforcement RPC Wire
  *
  * @fileoverview The `pawd` local-socket contract: JSON-RPC 2.0 over
  * newline-delimited JSON, the transport hooks and the CLI use to reach the
- * resident daemon. Frames are NDJSON (doc 10 §5).
+ * resident daemon. Frames are NDJSON (doc 10 §5). Plain JavaScript, because
+ * `paw hook` loads it without a TypeScript loader.
  *
  * Parser be allow-list, like {@link module:@paw/core/domain/liveWire}.
  * {@link parseFrame} build new frame from the envelope fields it recognise
@@ -25,7 +27,7 @@ export const RPC_PROTOCOL_VERSION = 1;
  * The error codes pawd return: the standard JSON-RPC set plus PAW own, each
  * with a defined client action in the failure matrix (doc 10 §5, §10).
  */
-export const RPC_ERROR = {
+export const RPC_ERROR = /** @type {const} */ ({
   parse: -32700,
   invalidRequest: -32600,
   methodNotFound: -32601,
@@ -35,84 +37,59 @@ export const RPC_ERROR = {
   daemonStarting: -32002,
   secretLocked: -32003,
   roleUnbound: -32004,
-} as const;
+});
 
 /**
  * Method call await result.
  *
- * @interface RpcRequest
+ * @typedef {object} RpcRequest
  * @property {'2.0'} jsonrpc - Protocol tag.
  * @property {number} id - Correlate response.
  * @property {string} method - Namespaced method name.
  * @property {unknown} [params] - Opaque method parameters.
  */
-export interface RpcRequest {
-  readonly jsonrpc: '2.0';
-  readonly id: number;
-  readonly method: string;
-  readonly params?: unknown;
-}
 
 /**
  * One-way event, no response (the daemon `daemon.subscribe` stream).
  *
- * @interface RpcNotification
+ * @typedef {object} RpcNotification
  * @property {'2.0'} jsonrpc - Protocol tag.
  * @property {string} method - Namespaced event name.
  * @property {unknown} [params] - Opaque event payload.
  */
-export interface RpcNotification {
-  readonly jsonrpc: '2.0';
-  readonly method: string;
-  readonly params?: unknown;
-}
 
 /**
  * Successful result for request id.
  *
- * @interface RpcSuccess
+ * @typedef {object} RpcSuccess
  * @property {'2.0'} jsonrpc - Protocol tag.
  * @property {number} id - Request this answers.
  * @property {unknown} result - Opaque result value.
  */
-export interface RpcSuccess {
-  readonly jsonrpc: '2.0';
-  readonly id: number;
-  readonly result: unknown;
-}
 
 /**
  * Failure body.
  *
- * @interface RpcErrorBody
+ * @typedef {object} RpcErrorBody
  * @property {number} code - A {@link RPC_ERROR} code.
  * @property {string} message - Human-readable reason.
  * @property {unknown} [data] - Optional structured detail.
  */
-export interface RpcErrorBody {
-  readonly code: number;
-  readonly message: string;
-  readonly data?: unknown;
-}
 
 /**
  * Failure for request id.
  *
- * @interface RpcFailure
+ * @typedef {object} RpcFailure
  * @property {'2.0'} jsonrpc - Protocol tag.
  * @property {number} id - Request this answers.
  * @property {RpcErrorBody} error - Failure body.
  */
-export interface RpcFailure {
-  readonly jsonrpc: '2.0';
-  readonly id: number;
-  readonly error: RpcErrorBody;
-}
 
 /**
  * Any frame can cross wire.
+ *
+ * @typedef {RpcRequest | RpcNotification | RpcSuccess | RpcFailure} RpcFrame
  */
-export type RpcFrame = RpcRequest | RpcNotification | RpcSuccess | RpcFailure;
 
 /**
  * Serialise frame to single NDJSON line, newline included.
@@ -120,7 +97,7 @@ export type RpcFrame = RpcRequest | RpcNotification | RpcSuccess | RpcFailure;
  * @param {RpcFrame} frame - Frame to send.
  * @returns {string} Line to write to socket.
  */
-export function encodeFrame(frame: RpcFrame): string {
+export function encodeFrame(frame) {
   return `${JSON.stringify(frame)}\n`;
 }
 
@@ -131,8 +108,9 @@ export function encodeFrame(frame: RpcFrame): string {
  * @param {string} buffer - Bytes received so far.
  * @returns {{ lines: string[]; rest: string }} Complete lines and remainder.
  */
-export function splitFrames(buffer: string): { lines: string[]; rest: string } {
-  const lines: string[] = [];
+export function splitFrames(buffer) {
+  /** @type {string[]} */
+  const lines = [];
   let rest = buffer;
   let nl = rest.indexOf('\n');
   while (nl !== -1) {
@@ -150,8 +128,9 @@ export function splitFrames(buffer: string): { lines: string[]; rest: string } {
  * @param {string} line - One NDJSON line, without terminator.
  * @returns {RpcFrame | null} Frame, or null when unrecognised or malformed.
  */
-export function parseFrame(line: string): RpcFrame | null {
-  let raw: unknown;
+export function parseFrame(line) {
+  /** @type {unknown} */
+  let raw;
   try {
     raw = JSON.parse(line);
   } catch {
@@ -160,28 +139,31 @@ export function parseFrame(line: string): RpcFrame | null {
   if (typeof raw !== 'object' || raw === null) {
     return null;
   }
-  const f = raw as Record<string, unknown>;
+  const f = /** @type {Record<string, unknown>} */ (raw);
   if (f.jsonrpc !== '2.0') {
     return null;
   }
-  const hasId = typeof f.id === 'number';
+  const id = typeof f.id === 'number' ? f.id : null;
   const method = typeof f.method === 'string' ? f.method : null;
   if (method !== null) {
-    return hasId
-      ? { jsonrpc: '2.0', id: f.id as number, method, params: f.params }
+    return id !== null
+      ? { jsonrpc: '2.0', id, method, params: f.params }
       : { jsonrpc: '2.0', method, params: f.params };
   }
-  if (hasId && 'result' in f) {
-    return { jsonrpc: '2.0', id: f.id as number, result: f.result };
+  if (id !== null && 'result' in f) {
+    return { jsonrpc: '2.0', id, result: f.result };
   }
-  if (hasId && typeof f.error === 'object' && f.error !== null) {
-    const e = f.error as Record<string, unknown>;
-    const body: RpcErrorBody = {
-      code: Number(e.code),
-      message: String(e.message),
-      ...('data' in e ? { data: e.data } : {}),
+  if (id !== null && typeof f.error === 'object' && f.error !== null) {
+    const e = /** @type {Record<string, unknown>} */ (f.error);
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code: Number(e.code),
+        message: String(e.message),
+        ...('data' in e ? { data: e.data } : {}),
+      },
     };
-    return { jsonrpc: '2.0', id: f.id as number, error: body };
   }
   return null;
 }
@@ -194,7 +176,7 @@ export function parseFrame(line: string): RpcFrame | null {
  * @param {unknown} [params] - Method parameters.
  * @returns {RpcRequest} Frame.
  */
-export function rpcRequest(id: number, method: string, params?: unknown): RpcRequest {
+export function rpcRequest(id, method, params) {
   return { jsonrpc: '2.0', id, method, params };
 }
 
@@ -205,7 +187,7 @@ export function rpcRequest(id: number, method: string, params?: unknown): RpcReq
  * @param {unknown} result - Result value.
  * @returns {RpcSuccess} Frame.
  */
-export function rpcSuccess(id: number, result: unknown): RpcSuccess {
+export function rpcSuccess(id, result) {
   return { jsonrpc: '2.0', id, result };
 }
 
@@ -218,7 +200,7 @@ export function rpcSuccess(id: number, result: unknown): RpcSuccess {
  * @param {unknown} [data] - Optional detail.
  * @returns {RpcFailure} Frame.
  */
-export function rpcFailure(id: number, code: number, message: string, data?: unknown): RpcFailure {
+export function rpcFailure(id, code, message, data) {
   return {
     jsonrpc: '2.0',
     id,
@@ -233,6 +215,6 @@ export function rpcFailure(id: number, code: number, message: string, data?: unk
  * @param {unknown} [params] - Event payload.
  * @returns {RpcNotification} Frame.
  */
-export function rpcNotification(method: string, params?: unknown): RpcNotification {
+export function rpcNotification(method, params) {
   return { jsonrpc: '2.0', method, params };
 }

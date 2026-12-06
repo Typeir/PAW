@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * PAW Daemon Endpoint
  *
@@ -6,8 +7,9 @@
  * through one API; single {@link socketPath} covers both — pipe in
  * kernel namespace on win32, short filesystem socket under runtime dir on
  * POSIX (`sun_path` cap ~104 bytes). Project id be hash of root;
- * two checkouts share no daemon, no token. Pure and parameterised: platform and
- * runtime dirs be inputs.
+ * two checkouts share no daemon, no token. {@link pawdEndpoint} reads the
+ * running platform; the rest is pure and parameterised. Plain JavaScript,
+ * because `paw hook` loads it without a TypeScript loader.
  *
  * @module @paw/daemon/infrastructure/endpoint
  * @version 0.0.0
@@ -16,21 +18,26 @@
  */
 
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 /**
  * Platform-and-runtime inputs {@link socketPath} need.
  *
- * @interface EndpointEnv
+ * @typedef {object} EndpointEnv
  * @property {NodeJS.Platform} platform - OS, decide pipe vs socket.
  * @property {string | undefined} xdgRuntimeDir - `$XDG_RUNTIME_DIR`, prefer on POSIX.
  * @property {string} tmpdir - Fallback dir for POSIX socket.
  */
-export interface EndpointEnv {
-  readonly platform: NodeJS.Platform;
-  readonly xdgRuntimeDir: string | undefined;
-  readonly tmpdir: string;
-}
+
+/**
+ * Where one project's pawd is reached.
+ *
+ * @typedef {object} PawdEndpoint
+ * @property {string} socketPath - Named pipe or socket.
+ * @property {string} tokenPath - Handshake token file.
+ * @property {string} lockPath - Autostart lock file.
+ */
 
 /**
  * Short, stable id for project root — first 12 hex of
@@ -39,7 +46,7 @@ export interface EndpointEnv {
  * @param {string} projectRoot - Absolute project root.
  * @returns {string} 12-char id name socket and namespace state.
  */
-export function projectId(projectRoot: string): string {
+export function projectId(projectRoot) {
   return createHash('sha256')
     .update(projectRoot.toLowerCase().replace(/\\/g, '/'))
     .digest('hex')
@@ -53,7 +60,7 @@ export function projectId(projectRoot: string): string {
  * @param {EndpointEnv} env - Platform and runtime directories.
  * @returns {string} Named pipe on win32, `.sock` path on POSIX.
  */
-export function socketPath(projectRoot: string, env: EndpointEnv): string {
+export function socketPath(projectRoot, env) {
   const id = projectId(projectRoot);
   if (env.platform === 'win32') {
     return `\\\\.\\pipe\\paw-${id}`;
@@ -68,7 +75,7 @@ export function socketPath(projectRoot: string, env: EndpointEnv): string {
  * @param {string} pawDir - Project's `.paw` directory.
  * @returns {string} Token path.
  */
-export function tokenPath(pawDir: string): string {
+export function tokenPath(pawDir) {
   return join(pawDir, 'daemon.token');
 }
 
@@ -79,6 +86,25 @@ export function tokenPath(pawDir: string): string {
  * @param {string} pawDir - Project's `.paw` directory.
  * @returns {string} Lock path.
  */
-export function lockPath(pawDir: string): string {
+export function lockPath(pawDir) {
   return join(pawDir, 'daemon.lock');
+}
+
+/**
+ * Where this machine reaches the pawd of a project.
+ *
+ * @param {string} root - Absolute project root.
+ * @returns {PawdEndpoint} Socket, token file, and lock file.
+ */
+export function pawdEndpoint(root) {
+  const pawDir = resolve(root, '.paw');
+  return {
+    socketPath: socketPath(root, {
+      platform: process.platform,
+      xdgRuntimeDir: process.env.XDG_RUNTIME_DIR,
+      tmpdir: tmpdir(),
+    }),
+    tokenPath: tokenPath(pawDir),
+    lockPath: lockPath(pawDir),
+  };
 }

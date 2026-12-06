@@ -40,7 +40,7 @@ import { runGates } from './commands/gates.js';
 import { runInit, runSync } from './commands/init.js';
 import { runViolations } from './commands/violations.js';
 import { runHookCommand } from './commands/hookCommand.js';
-import { runPawd } from './commands/pawd.js';
+import { ensurePawd, runPawd } from './commands/pawd.js';
 import { runSwarm } from './commands/swarm.js';
 import { runTrust } from './commands/trust.js';
 import { runUi } from './commands/ui.js';
@@ -82,6 +82,10 @@ async function main(): Promise<number> {
   }
   if (command === 'hook') {
     return runHookCommand(rest);
+  }
+  if (command === '__ensure') {
+    await ensurePawd(resolve(rest[0] ?? process.cwd()));
+    return 0;
   }
   if (command === '__pawd') {
     return runPawd(resolve(rest[0] ?? process.cwd()));

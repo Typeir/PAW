@@ -14,7 +14,7 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts'],
+      include: ['src/**/*.{ts,js}'],
       exclude: ['src/ports/**', 'src/domain/event.ts', 'src/contracts.ts'],
       thresholds: {
         statements: 100,

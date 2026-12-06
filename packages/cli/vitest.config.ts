@@ -25,7 +25,7 @@ export default defineConfig({
     testTimeout: 20000,
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts'],
+      include: ['src/**/*.{ts,js}'],
       exclude: ['src/infrastructure/**'],
       thresholds: {
         statements: 100,

@@ -201,5 +201,6 @@ export { serveEnforcement } from './application/serveEnforcement.js';
 export type { EnforcementOptions } from './application/serveEnforcement.js';
 export { CONSOLE_PAGE_FILE, consolePage, resolveConsolePage } from './domain/consolePage.js';
 
-export { rpcCall } from './infrastructure/rpcClient.js';
+export { watchCode } from './infrastructure/codeWatch.js';
+export { askPawd, rpcCall } from './infrastructure/rpcClient.js';
 export type { RpcCallDeps } from './infrastructure/rpcClient.js';
