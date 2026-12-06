@@ -28,6 +28,7 @@ export async function runCheck(): Promise<never> {
     targetPaths?: string[];
     envMatch?: string | null;
     exemptTools?: string[];
+    protectedPaths?: string[];
     ignoredPaths?: string[];
     violations?: Violation[];
   };
@@ -36,6 +37,7 @@ export async function runCheck(): Promise<never> {
     targetPaths: wire.targetPaths ?? [],
     envMatch: wire.envMatch ?? null,
     exemptTools: new Set(wire.exemptTools ?? []),
+    protectedPaths: wire.protectedPaths ?? [],
     ignoredPaths: new Set(wire.ignoredPaths ?? []),
     violations: wire.violations ?? [],
   };

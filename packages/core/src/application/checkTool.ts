@@ -45,11 +45,13 @@ export interface CheckToolRequest {
  * @property {StorePort} store - Store to query for unresolved violations.
  * @property {GateRunner} [gates] - Project gates, to recheck violated files before a deny; omit to trust the store.
  * @property {() => Promise<boolean>} [escalates] - Whether escalated violations of other sessions apply; omit for never.
+ * @property {(paths: readonly string[]) => Promise<readonly string[]>} [findProtected] - Protected ones among the targets; omit to protect nothing.
  */
 export interface CheckToolDeps {
   readonly store: StorePort;
   readonly gates?: GateRunner;
   readonly escalates?: () => Promise<boolean>;
+  readonly findProtected?: (paths: readonly string[]) => Promise<readonly string[]>;
 }
 
 /**
@@ -73,11 +75,12 @@ async function violationsInScope(
 }
 
 /**
- * Decide whether tool run. Fetch session violations first. Before a deny over
- * violations, recheck the violated files and decide again when one cleared.
+ * Decide whether tool run. Look up protected targets unless the tool is
+ * read-only, then fetch session violations. Before a deny over violations,
+ * recheck the violated files and decide again when one cleared.
  * Indirect-fix violation on pawignored file not count.
  *
- * @param {CheckToolDeps} deps - Store, gates, and escalation switch.
+ * @param {CheckToolDeps} deps - Store, gates, escalation switch, and protected-path lookup.
  * @param {CheckToolRequest} req - Request.
  * @returns {Promise<Decision>} Allow/deny decision.
  */
@@ -85,18 +88,24 @@ export async function checkTool(
   deps: CheckToolDeps,
   req: CheckToolRequest,
 ): Promise<Decision> {
+  const protectedPaths =
+    deps.findProtected === undefined || req.exemptTools.has(req.toolName)
+      ? []
+      : await deps.findProtected(req.targetPaths);
   const decide = (violations: readonly Violation[]): Decision =>
     decidePreToolUse({
       toolName: req.toolName,
       targetPaths: req.targetPaths,
       envMatch: req.envMatch,
       exemptTools: req.exemptTools,
+      protectedPaths,
       ignoredPaths: new Set(req.targetPaths.filter((path) => req.isIgnored(path))),
       violations: violations.filter((v) => !v.indirectFix || !req.isIgnored(v.filePath)),
     });
+  const overViolations = req.envMatch === null && protectedPaths.length === 0;
   const violations = await violationsInScope(deps, req.sessionId);
   const decision = decide(violations);
-  if (decision.kind !== 'deny' || req.envMatch !== null || deps.gates === undefined) {
+  if (decision.kind !== 'deny' || !overViolations || deps.gates === undefined) {
     return decision;
   }
   const cleared = await recheckViolations(deps.store, deps.gates, req.sessionId, violations);

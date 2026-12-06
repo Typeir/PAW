@@ -7,7 +7,7 @@
  * and payload parsing; here pure function over already-resolved data, delegate
  * violation-set operations to {@link module:@paw/core/domain/violation}. Pulling file
  * paths from tool payload, smelling `.env` access, querying unresolved violations,
- * and testing paths against `.pawignore` belong to adapters. Domain get resolved
+ * and testing paths against `.pawignore` and `protectedPaths` belong to adapters. Domain get resolved
  * inputs and hold rule.
  *
  * @module @paw/core/domain/enforcement
@@ -40,7 +40,8 @@ export type Decision =
  * @property {string} toolName - Tool about to run.
  * @property {readonly string[]} targetPaths - Project-relative paths tool would touch (may be empty).
  * @property {string | null} envMatch - Detected secret/`.env` path or command snippet, or null when clean.
- * @property {ReadonlySet<string>} exemptTools - Read-only tools never blocked by violations.
+ * @property {ReadonlySet<string>} exemptTools - Read-only tools never blocked by violations or protection.
+ * @property {readonly string[]} protectedPaths - The subset of targetPaths no agent may write.
  * @property {ReadonlySet<string>} ignoredPaths - The subset of targetPaths that `.pawignore` cover.
  * @property {readonly Violation[]} violations - Unresolved violations in scope for this session.
  */
@@ -49,6 +50,7 @@ export interface PreToolInput {
   readonly targetPaths: readonly string[];
   readonly envMatch: string | null;
   readonly exemptTools: ReadonlySet<string>;
+  readonly protectedPaths: readonly string[];
   readonly ignoredPaths: ReadonlySet<string>;
   readonly violations: readonly Violation[];
 }
@@ -64,11 +66,12 @@ export interface PreToolInput {
  * 1. Secrets first: tool touching `.env` denied even when read-only;
  *    credentials must never enter model context.
  * 2. Exempt (read-only) tools otherwise always allowed.
- * 3. No unresolved violations → allow.
- * 4. Every targeted path pawignored → allow.
- * 5. Fix path: touching file with direct violation always allowed.
- * 6. Only indirect-fix violations remain → allow with nudge (fix need new file).
- * 7. Otherwise direct violation exist elsewhere → deny, name files.
+ * 3. Any targeted path protected → deny, whatever the violations and ignores.
+ * 4. No unresolved violations → allow.
+ * 5. Every targeted path pawignored → allow.
+ * 6. Fix path: touching file with direct violation always allowed.
+ * 7. Only indirect-fix violations remain → allow with nudge (fix need new file).
+ * 8. Otherwise direct violation exist elsewhere → deny, name files.
  */
 export function decidePreToolUse(i: PreToolInput): Decision {
   if (i.envMatch !== null) {
@@ -82,6 +85,16 @@ export function decidePreToolUse(i: PreToolInput): Decision {
 
   if (i.exemptTools.has(i.toolName)) {
     return { kind: 'allow' };
+  }
+
+  if (i.protectedPaths.length > 0) {
+    return {
+      kind: 'deny',
+      reason:
+        `Protected, agents may not edit: ${i.protectedPaths.join(', ')} ` +
+        `(protectedPaths in .paw/config.json). Do not change it another way, such as ` +
+        `with a shell command. Tell the user what you wanted to change and why.`,
+    };
   }
 
   if (i.violations.length === 0) {

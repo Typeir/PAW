@@ -63,6 +63,14 @@ describe('cli decide (e2e)', () => {
     expect(stdout).toBe('');
   });
 
+  it('denies a protected path without violations, exit 2 on stderr', async () => {
+    const { stderr, code } = await runCli(
+      JSON.stringify({ toolName: 'edit', targetPaths: ['a.ts'], protectedPaths: ['a.ts'] }),
+    );
+    expect(code).toBe(2);
+    expect(stderr).toContain('Protected');
+  });
+
   it('exits 1 on malformed input rather than pretending to decide', async () => {
     const { code, stderr } = await runCli('not json');
     expect(code).toBe(1);

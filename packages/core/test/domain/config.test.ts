@@ -2,7 +2,7 @@
  * PAW config validation tests.
  *
  * @fileoverview Fire `validateConfig` at valid config, non-object, all fields
- * gone, unknown connector, and bad escalation switch. Cover `config.ts` to 100%.
+ * gone, unknown connector, bad escalation switch, and bad protected paths. Cover `config.ts` to 100%.
  *
  * @module @paw/core/test/domain/config
  * @version 0.0.0
@@ -55,6 +55,19 @@ describe('validateConfig', () => {
     ).toEqual([
       { field: 'escalateViolations', message: 'escalateViolations must be true or false' },
     ]);
+  });
+});
+
+describe('validateConfig on protectedPaths', () => {
+  const check = (protectedPaths: unknown): string[] =>
+    validateConfig({ root: 'a', gatesDir: 'b', connector: 'copilot-hooks', protectedPaths }, KNOWN).map(
+      (problem) => problem.field,
+    );
+
+  it('accepts a list of globs and flags everything else', () => {
+    expect(check(['.paw/gates/**'])).toEqual([]);
+    expect(check('.paw/gates/**')).toEqual(['protectedPaths']);
+    expect(check(['.paw\\gates'])).toEqual(['protectedPaths']);
   });
 });
 

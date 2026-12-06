@@ -38,6 +38,7 @@ const input = (over: Partial<PreToolInput> = {}): PreToolInput => ({
   targetPaths: ['src/a.ts'],
   envMatch: null,
   exemptTools: new Set(['read_file', 'grep_search']),
+  protectedPaths: [],
   ignoredPaths: new Set<string>(),
   violations: [],
   ...over,
@@ -50,6 +51,28 @@ describe('decidePreToolUse', () => {
     );
     expect(d.kind).toBe('deny');
     if (d.kind === 'deny') expect(d.reason).toContain('.env.local');
+  });
+
+  it('denies a write to a protected path without violations, and says whom to tell', () => {
+    const d = decidePreToolUse(
+      input({ targetPaths: ['src/a.ts', '.pawignore'], protectedPaths: ['.pawignore'] }),
+    );
+    expect(d).toEqual({
+      kind: 'deny',
+      reason: expect.stringMatching(/^Protected, agents may not edit: \.pawignore .*Tell the user/),
+    });
+  });
+
+  it('puts protection before ignores and the fix path, and after read-only tools', () => {
+    const guarded = input({
+      targetPaths: ['src/a.ts'],
+      protectedPaths: ['src/a.ts'],
+      ignoredPaths: new Set(['src/a.ts']),
+      violations: [V()],
+    });
+    const d = decidePreToolUse(guarded);
+    expect(d).toEqual({ kind: 'deny', reason: expect.stringContaining('Protected') });
+    expect(decidePreToolUse({ ...guarded, toolName: 'read_file' })).toEqual({ kind: 'allow' });
   });
 
   it('allows an exempt read-only tool once secrets are cleared', () => {

@@ -12,6 +12,7 @@
  * @since 5.0.0
  */
 
+import { readProtectedPaths } from './protectedPaths.js';
 import type { ModelCapabilities } from './role.js';
 
 /**
@@ -25,6 +26,7 @@ import type { ModelCapabilities } from './role.js';
  * @property {readonly string[]} [exemptTools] - Read-only tools never blocked by violations.
  * @property {readonly string[]} [sourceDirectories] - Directories gates scan by default.
  * @property {boolean} [escalateViolations] - Move a session's unresolved blocking violations to project scope when it ends; default false.
+ * @property {readonly string[]} [protectedPaths] - Globs of files no agent tool may write; default none.
  */
 export interface PawConfig {
   readonly root: string;
@@ -34,6 +36,7 @@ export interface PawConfig {
   readonly exemptTools?: readonly string[];
   readonly sourceDirectories?: readonly string[];
   readonly escalateViolations?: boolean;
+  readonly protectedPaths?: readonly string[];
 }
 
 /**
@@ -122,6 +125,10 @@ export function validateConfig(
   const escalation = readEscalation(c);
   if (!escalation.ok) {
     problems.push({ field: 'escalateViolations', message: escalation.reason });
+  }
+  const { problem } = readProtectedPaths(c);
+  if (problem !== null) {
+    problems.push({ field: 'protectedPaths', message: problem });
   }
   return problems;
 }

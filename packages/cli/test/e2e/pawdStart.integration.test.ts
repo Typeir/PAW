@@ -115,6 +115,33 @@ describe('startEnforcement', () => {
     });
   });
 
+  it('protects the paths the config lists, and keeps them while the config is broken', async () => {
+    const root = project('paw-start-protected-');
+    const config = path.join(root, '.paw', 'config.json');
+    const logged: LogEntry[] = [];
+    const handle = await startEnforcement(root, { log: { append: (entry) => logged.push(entry) } });
+    const denied = async (): Promise<boolean> =>
+      'hookSpecificOutput' in (await hook(root, 'tool.pre', '.paw/gates/no-bad.gate.mjs'));
+    try {
+      expect(await denied()).toBe(false);
+      writeFileSync(config, JSON.stringify({ protectedPaths: ['.paw/gates/**'] }));
+      expect(await denied()).toBe(true);
+      expect(await hook(root, 'tool.pre', 'src/other.ts')).toEqual({ continue: true });
+      expect(logged).toEqual([]);
+      writeFileSync(config, '{');
+      expect(await denied()).toBe(true);
+      expect(logged.at(-1)?.message).toContain('protected paths unchanged');
+      writeFileSync(config, JSON.stringify({ protectedPaths: ['.paw/gates/**', '!x'] }));
+      expect(await denied()).toBe(true);
+      expect(logged.at(-1)?.message).toContain('["!x"]');
+      writeFileSync(config, '{}');
+      expect(await denied()).toBe(false);
+    } finally {
+      await handle.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('records a secret in an ignored file, and it keeps blocking', async () => {
     const root = project('paw-start-secrets-');
     writeFileSync(
@@ -155,6 +182,7 @@ describe('startEnforcement', () => {
       expect(logged.map((entry) => entry.message)).toEqual([
         'escalation off: escalateViolations must be true or false in .paw/config.json',
         expect.stringContaining('escalation off: .paw/config.json did not read'),
+        expect.stringContaining('protected paths unchanged'),
       ]);
 
       config('{ "escalateViolations": true }');

@@ -30,6 +30,7 @@ import { endSession } from './endSession.js';
  * @property {LinterRunner} [linters] - Run enabled linter connectors on edited files for `tool.post`; findings deferred. Omit to run no linters.
  * @property {(sessionId: string | null) => Promise<string>} [loadL1] - Make L1 context block for prompt; omit to inject nothing.
  * @property {() => Promise<boolean>} [escalates] - Whether violations escalate at `session.end` and escalated ones block every session; omit for never.
+ * @property {(paths: readonly string[]) => Promise<readonly string[]>} [findProtected] - Protected ones among a tool's targets; omit to protect nothing.
  * @property {(path: string) => string} [toRelative] - Normalise host path (maybe absolute) to project-relative; omit to leave paths as given.
  */
 export interface HandleDeps {
@@ -40,6 +41,7 @@ export interface HandleDeps {
   readonly linters?: LinterRunner;
   readonly loadL1?: (sessionId: string | null) => Promise<string>;
   readonly escalates?: () => Promise<boolean>;
+  readonly findProtected?: (paths: readonly string[]) => Promise<readonly string[]>;
   readonly toRelative?: (path: string) => string;
 }
 

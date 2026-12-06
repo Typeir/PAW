@@ -105,6 +105,8 @@ export {
 } from './domain/gateIgnore.js';
 export type { IgnoreDirectives } from './domain/gateIgnore.js';
 export { PAW_IGNORE_FILE, pawIgnoreMatcher } from './domain/pawIgnore.js';
+export { protectedPathMatcher, readProtectedPaths } from './domain/protectedPaths.js';
+export type { ProtectedPathGlobs } from './domain/protectedPaths.js';
 export { applyIgnores } from './application/applyIgnores.js';
 export type { IgnoreDeps } from './application/applyIgnores.js';
 

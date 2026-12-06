@@ -49,6 +49,8 @@ describe('pawIgnoreMatcher', () => {
     for (const dir of ['.paw', '.git', 'node_modules', 'dist', 'coverage', '.next']) {
       expect(ignored(`packages/x/${dir}/a.ts`)).toBe(true);
     }
+    expect(ignored('.claude/worktrees/one/src/a.ts')).toBe(true);
+    expect(ignored('.claude/skills/a.md')).toBe(false);
     expect(ignored('src/a.ts')).toBe(false);
   });
 

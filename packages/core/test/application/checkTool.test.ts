@@ -54,6 +54,33 @@ const req = (over: Partial<CheckToolRequest> = {}): CheckToolRequest => ({
   ...over,
 });
 
+describe('checkTool on protected paths', () => {
+  it('denies a protected target without violations and runs no recheck', async () => {
+    let runs = 0;
+    const gates = {
+      runForFiles: async () => {
+        runs += 1;
+        throw new Error('not expected');
+      },
+    };
+    const findProtected = async (paths: readonly string[]): Promise<readonly string[]> =>
+      paths.filter((path) => path === '.pawignore');
+    const deps = { store: fakeStore([]), gates, findProtected };
+    const d = await checkTool(deps, req({ targetPaths: ['src/b.ts', '.pawignore'] }));
+    expect(d).toEqual({ kind: 'deny', reason: expect.stringContaining('.pawignore') });
+    expect((await checkTool(deps, req())).kind).toBe('allow');
+    expect(runs).toBe(0);
+  });
+
+  it('does not look up the targets of a read-only tool', async () => {
+    const findProtected = async (): Promise<readonly string[]> => {
+      throw new Error('not expected');
+    };
+    const d = await checkTool({ store: fakeStore([]), findProtected }, req({ toolName: 'read_file' }));
+    expect(d).toEqual({ kind: 'allow' });
+  });
+});
+
 describe('checkTool', () => {
   it('allows when the store reports no violations, querying the right session', async () => {
     const store = fakeStore([]);

@@ -30,6 +30,7 @@ import {
   createGateCache,
   createNodeConfigDocument,
   createNodePawIgnore,
+  createNodeProtectedPaths,
   openSqlJsStore,
 } from '@paw/adapters';
 import { claudeHooksConnector, copilotHooksConnector, sdkHooksConnector } from '@paw/connectors';
@@ -51,6 +52,7 @@ import {
   type LogSink,
   type SocketServerHandle,
 } from '@paw/daemon';
+import { createProtectedGlobs } from './protectedGlobs.js';
 
 /**
  * Injectable seams for testing.
@@ -138,6 +140,10 @@ export async function startEnforcement(
           }
           return false;
         },
+        findProtected: createNodeProtectedPaths(
+          root,
+          createProtectedGlobs(readConfig, (message) => note('warn', message)),
+        ),
         toRelative: (path) => toProjectRelative(root, path),
         connectors: {
           copilot: copilotHooksConnector,
