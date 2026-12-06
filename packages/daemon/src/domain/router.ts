@@ -108,6 +108,7 @@ export interface ConfigView {
  * @property {() => Promise<readonly string[]>} [recent] - Recently-grabbed routes, newest first, for scope picker.
  * @property {(route: string) => Promise<readonly string[]>} [forgetRecent] - Drop route from recent list, return new list. Daemon-own metadata, so it need no {@link ControlPort} — delete a stale entry never touch the consumer repo.
  * @property {(id: string, at: string, event: Record<string, unknown>) => boolean} [reportRun] - Fold one external-herd dispatch event into the run slice. Daemon-own display state, no {@link ControlPort}; false when the event does not fold.
+ * @property {() => Promise<readonly unknown[]>} [approvals] - Refused commits and the operator's approvals, for the Gates view.
  * @property {() => readonly unknown[]} [providers] - Key-free provider roster for the Keys view.
  * @property {() => readonly unknown[]} [connectors] - Connector catalogue with enabled state, for the Connectors view.
  * @property {() => Promise<readonly unknown[]>} [modules] - Module catalogue with enabled and resolved state, for the Modules view.
@@ -121,6 +122,7 @@ export interface RouterDeps {
   readonly recent?: () => Promise<readonly string[]>;
   readonly forgetRecent?: (route: string) => Promise<readonly string[]>;
   readonly reportRun?: (id: string, at: string, event: Record<string, unknown>) => boolean;
+  readonly approvals?: () => Promise<readonly unknown[]>;
   readonly providers?: () => readonly unknown[];
   readonly connectors?: () => readonly unknown[];
   readonly modules?: () => Promise<readonly unknown[]>;
@@ -377,6 +379,9 @@ export async function route(request: HttpRequest, deps: RouterDeps): Promise<Htt
     }
     if (request.path === '/api/config' && deps.config !== undefined) {
       return json(deps.config(), cors);
+    }
+    if (request.path === '/api/approvals' && deps.approvals !== undefined) {
+      return json(await deps.approvals(), cors);
     }
     if (request.path === '/api/providers' && deps.providers !== undefined) {
       return json(deps.providers(), cors);

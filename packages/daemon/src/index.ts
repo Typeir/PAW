@@ -65,6 +65,7 @@ export type {
 export { enforcementControl, enforcementViolations } from './application/enforcementControl.js';
 export type { EnforcementControlSeams } from './application/enforcementControl.js';
 export { configControl } from './application/configControl.js';
+export { approvalControl } from './application/approvalControl.js';
 export { plansControl } from './application/plansControl.js';
 export type { PlansControlSeams } from './application/plansControl.js';
 export { tasksControl } from './application/tasksControl.js';

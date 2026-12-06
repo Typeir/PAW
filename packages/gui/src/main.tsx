@@ -28,7 +28,7 @@ async function mount(): Promise<void> {
   if (!host) {
     throw new Error('PAW console: #app mount point is missing');
   }
-  const { snapshot, source, connect, treeSource, config, plans, recent, token } = await boot(
+  const { snapshot, source, connect, treeSource, config, plans, approvals, recent, token } = await boot(
     window as unknown as PawWindow & AuthWindow & SocketWindow,
     (url, init) => fetch(url, init),
     window.WebSocket,
@@ -42,6 +42,7 @@ async function mount(): Promise<void> {
       treeSource={treeSource}
       config={config}
       plans={plans}
+      approvals={approvals}
       recent={recent}
       controls={windowControls(window as ShellWindow)}
     />,

@@ -433,8 +433,10 @@ describe('runDaemon', () => {
   it('serves the provider roster a shell supplies, and the connector roster from config', async () => {
     const rig = makeRig();
     const providers = [{ name: 'deepseek', type: 'openai', baseUrl: 'https://api.deepseek.com', keyChars: 35 }];
-    await runDaemon({ providers: () => providers }, rig.runtime);
+    const approvals = [{ id: 'weak@1' }];
+    await runDaemon({ providers: () => providers, approvals: async () => approvals }, rig.runtime);
     expect(parse(await rig.handler()?.(asConsole('/api/providers')))).toEqual(providers);
+    expect(parse(await rig.handler()?.(asConsole('/api/approvals')))).toEqual(approvals);
     const connectors = parse(await rig.handler()?.(asConsole('/api/connectors'))) as unknown as Array<{ id: string }>;
     expect(connectors.map((row) => row.id)).toEqual(expect.arrayContaining(['copilot-hooks', 'claude-hooks']));
   });

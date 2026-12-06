@@ -575,6 +575,15 @@ describe('the task graph', () => {
   });
 });
 
+describe('the commit approvals', () => {
+  it('serves them when the daemon supplies them, and 404 otherwise', async () => {
+    const rows = [{ id: 'weak@1', gate: 'weak', state: 'open' }];
+    const res = await route(req('/api/approvals'), { ...deps, approvals: async () => rows });
+    expect(JSON.parse(res.body)).toEqual(rows);
+    expect((await route(req('/api/approvals'), deps)).status).toBe(404);
+  });
+});
+
 describe('the provider roster', () => {
   it('serves the key-free roster when the daemon supplies one', async () => {
     const roster = [{ name: 'deepseek', type: 'openai', baseUrl: 'https://x', keyChars: 5 }];

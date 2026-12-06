@@ -20,7 +20,6 @@ import { ModulesView } from '../../../src/presentation/views/modulesView.js';
 import { TasksView } from '../../../src/presentation/views/tasksView.js';
 import { KeysView } from '../../../src/presentation/views/keysView.js';
 import { LogsView } from '../../../src/presentation/views/logsView.js';
-import { PendingView } from '../../../src/presentation/views/pendingView.js';
 import { RolesView } from '../../../src/presentation/views/rolesView.js';
 import { SectionOutlet } from '../../../src/presentation/views/sectionOutlet.js';
 import { ViolationsView } from '../../../src/presentation/views/violationsView.js';
@@ -235,16 +234,6 @@ describe('ViolationsView', () => {
     );
     expect(screen.getByText('enforcement not running')).toBeInTheDocument();
     expect(screen.queryByText('no open violations')).toBeNull();
-  });
-});
-
-describe('PendingView', () => {
-  it('names what a daemon control API would back', () => {
-    renderInConsole(<PendingView title='Gates' />);
-    expect(screen.getByRole('heading', { name: 'Gates' })).toBeInTheDocument();
-    expect(
-      screen.getByText('— Gates — a live pawd control API will back this view —'),
-    ).toBeInTheDocument();
   });
 });
 

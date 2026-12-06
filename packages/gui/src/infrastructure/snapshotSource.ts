@@ -17,6 +17,7 @@ import type { PawSnapshot, TreeNode } from '@paw/core';
 import type { SnapshotSource } from '../application/hooks/useLiveRefresh.js';
 import { adoptToken, type AuthWindow } from './auth.js';
 import { createConfigClient, type ConfigClient } from './configClient.js';
+import { createApprovalsClient, type ApprovalsClient } from './approvalsClient.js';
 import { createPlansClient, type PlansClient } from './plansClient.js';
 import { createRecentClient, type RecentClient } from './recentClient.js';
 import {
@@ -156,6 +157,7 @@ export function createTreeSource(fetchFn: FetchLike, root = ''): TreeSource {
  * @property {TreeSource | null} treeSource - Tree source, or null when static.
  * @property {ConfigClient | null} config - Binding editor client, or null when static.
  * @property {PlansClient | null} plans - Plan-file write client, or null when static.
+ * @property {ApprovalsClient | null} approvals - Commit approvals client, or null when static.
  * @property {RecentClient | null} recent - Scope picker recent-routes client, or null when static.
  * @property {string | null} token - Credential this tab adopted, or null.
  */
@@ -166,6 +168,7 @@ export interface Boot {
   readonly treeSource: TreeSource | null;
   readonly config: ConfigClient | null;
   readonly plans: PlansClient | null;
+  readonly approvals: ApprovalsClient | null;
   readonly recent: RecentClient | null;
   readonly token: string | null;
 }
@@ -193,6 +196,7 @@ export async function boot(
       treeSource: null,
       config: null,
       plans: null,
+      approvals: null,
       recent: null,
       token: null,
     };
@@ -210,6 +214,7 @@ export async function boot(
     treeSource: createTreeSource(authed),
     config: createConfigClient(authed),
     plans: createPlansClient(authed),
+    approvals: createApprovalsClient(authed),
     recent: createRecentClient(authed),
     token,
   };

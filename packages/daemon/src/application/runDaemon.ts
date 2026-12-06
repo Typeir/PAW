@@ -618,6 +618,7 @@ export async function runDaemon(
           origins,
           control: options.control,
           reportRun,
+          ...(options.approvals === undefined ? {} : { approvals: options.approvals }),
           ...(options.providers === undefined ? {} : { providers: options.providers }),
           ...(recentRoutes === undefined
             ? {}
