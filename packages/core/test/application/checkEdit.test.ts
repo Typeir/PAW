@@ -79,6 +79,7 @@ const runnerOf = (gates: GateResult[]): GateRunner => ({
       timestamp: 't',
       mode: 'changed-only',
       changedFiles: null,
+      blockOn: 'critical',
       overall: gates.some((g) => !g.passed) ? 'FAIL' : 'PASS',
       summary: {
         totalGates: gates.length,
@@ -137,20 +138,47 @@ describe('checkEdit — clean run', () => {
     expect(store.raised).toHaveLength(0);
   });
 
-  it('ignores a failed non-critical (warning) gate', async () => {
+  it('records a warning without blocking on it', async () => {
     const store = fakeStore();
     const r = await checkEdit(
       {
         store: store.port,
         gates: runnerOf([
-          result({ passed: false, severity: 'warning', findings: [{ file: 'src/a.ts', rule: 'style', message: 'nit' }] }),
+          result({ severity: 'warning', findings: [{ file: 'src/a.ts', line: 4, rule: 'style', message: 'nit' }] }),
         ]),
         isIgnored: () => false,
       },
       event(['src/a.ts']),
     );
     expect(r).toEqual({ kind: 'noop' });
-    expect(store.raised).toHaveLength(0);
+    expect(store.raised[0].violations).toEqual([
+      { id: 0, filePath: 'src/a.ts', rule: 'style', message: 'nit (line 4)', indirectFix: true },
+    ]);
+  });
+
+  it('blocks on the critical findings of a gate and only records its warnings', async () => {
+    const store = fakeStore();
+    const r = await checkEdit(
+      {
+        store: store.port,
+        gates: runnerOf([
+          result({
+            findings: [
+              { file: 'src/a.ts', rule: 'hard', message: 'bad' },
+              { file: 'src/a.ts', rule: 'soft', message: 'nit', severity: 'warning' },
+            ],
+          }),
+        ]),
+        isIgnored: () => false,
+      },
+      event(['src/a.ts']),
+    );
+    expect(r.kind === 'block' && r.reason).toContain('1 gate violation(s)');
+    expect(r.kind === 'block' && r.reason).not.toContain('soft');
+    expect(store.raised[0].violations.map((v) => [v.rule, v.indirectFix])).toEqual([
+      ['hard', false],
+      ['soft', true],
+    ]);
   });
 });
 

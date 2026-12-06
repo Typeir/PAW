@@ -249,6 +249,24 @@ describe('createNodeGateRunner', () => {
     expect(todo).toMatchObject({ passed: false, severity: 'warning' });
   });
 
+  it('fails on a warning when the config blocks on warnings, and rejects a refused threshold', async () => {
+    const proj = path.join(root, 'main');
+    const config = path.join(proj, '.paw', 'config.json');
+    writeFileSync(path.join(proj, 'src', 'todo.ts'), '// TODO later\n');
+    const runner = createNodeGateRunner(proj);
+    expect(await runner.runForFiles(['src/todo.ts'])).toMatchObject({ overall: 'PASS' });
+    writeFileSync(config, '{"blockOn":"warning"}');
+    expect(await runner.runForFiles(['src/todo.ts'])).toMatchObject({
+      overall: 'FAIL',
+      summary: { hasCritical: false },
+    });
+    writeFileSync(config, '{"blockOn":1}');
+    await expect(runner.runForFiles(['src/todo.ts'])).rejects.toThrow(
+      'blockOn must be "critical" or "warning" in .paw/config.json',
+    );
+    rmSync(config);
+  });
+
   it('skips a changed file that no longer exists instead of erroring on it', async () => {
     const report = await createNodeGateRunner(path.join(root, 'main')).runForFiles(['src/deleted.ts']);
     expect(report.overall).toBe('PASS');

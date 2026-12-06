@@ -2,7 +2,7 @@
  * PAW config validation tests.
  *
  * @fileoverview Fire `validateConfig` at valid config, non-object, all fields
- * gone, unknown connector, and bad escalation switch. Cover `config.ts` to 100%.
+ * gone, unknown connector, bad escalation switch, and bad block threshold. Cover `config.ts` to 100%.
  *
  * @module @paw/core/test/domain/config
  * @version 0.0.0
@@ -55,6 +55,15 @@ describe('validateConfig', () => {
     ).toEqual([
       { field: 'escalateViolations', message: 'escalateViolations must be true or false' },
     ]);
+  });
+
+  it('flags a block threshold that is no severity', () => {
+    expect(
+      validateConfig(
+        { root: 'a', gatesDir: 'b', connector: 'copilot-hooks', blockOn: 'everything' },
+        KNOWN,
+      ),
+    ).toEqual([{ field: 'blockOn', message: 'blockOn must be "critical" or "warning"' }]);
   });
 });
 

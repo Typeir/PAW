@@ -68,7 +68,7 @@ describe('formatIndirectNudge', () => {
       V({ filePath: 'src/a.ts', message: 'missing test' }),
     ]);
     expect(out).toBe(
-      'Indirect fix required before continuing:\n- src/a.ts: missing test',
+      'Open findings. They do not block; fix them before you finish:\n- src/a.ts: missing test',
     );
   });
 });

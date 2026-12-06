@@ -195,14 +195,18 @@ export function formatGateReport(report: HealthReport): string[] {
     lines.push(`  ${mark(false)} ${gate.gate} (${gate.severity}) — ${gate.findings.length} finding(s)`);
     for (const finding of gate.findings.slice(0, GATE_FINDING_CAP)) {
       const at = finding.line !== undefined ? `${finding.file}:${finding.line}` : finding.file;
-      lines.push(`      ${at}  ${finding.rule}: ${finding.message}`);
+      const own = finding.severity ?? gate.severity;
+      const label = own === gate.severity ? '' : ` (${own})`;
+      lines.push(`      ${at}  ${finding.rule}: ${finding.message}${label}`);
     }
     if (gate.findings.length > GATE_FINDING_CAP) {
       lines.push(`      …and ${gate.findings.length - GATE_FINDING_CAP} more`);
     }
   }
   if (report.overall === 'PASS') {
-    lines.push(`  ${mark(true)} all gates clean`);
+    lines.push(
+      `  ${mark(true)} ${summary.failed === 0 ? 'all gates clean' : `no finding blocks (blockOn: ${report.blockOn})`}`,
+    );
   }
   return lines;
 }

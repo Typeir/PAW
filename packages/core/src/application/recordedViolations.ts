@@ -11,35 +11,28 @@
  * @since 5.0.0
  */
 
-import { GATE_ERROR_RULE, type GateFinding, type HealthReport } from '../domain/gate.js';
+import { GATE_ERROR_RULE } from '../domain/gate.js';
+import { judgeReport, type JudgedFinding } from '../domain/gateSeverity.js';
 import { directlyViolatedFiles, type Violation } from '../domain/violation.js';
 import type { GateRunner, StorePort } from '../ports/index.js';
 
 /**
- * Findings of failed critical gates.
+ * Judged finding as an unrecorded violation. The store has no line field; a
+ * finding that does not block carries its line in the message.
  *
- * @param {HealthReport} report - Gate run.
- * @returns {GateFinding[]} Findings to record.
- */
-export function criticalFindings(report: HealthReport): GateFinding[] {
-  return report.gates
-    .filter((gate) => !gate.passed && gate.severity === 'critical')
-    .flatMap((gate) => gate.findings);
-}
-
-/**
- * Gate finding as an unrecorded violation.
- *
- * @param {GateFinding} finding - Gate finding.
+ * @param {JudgedFinding} judged - Gate finding and whether it blocks.
  * @returns {Violation} Violation to raise; the store assigns the id.
  */
-export function gateViolation(finding: GateFinding): Violation {
+export function gateViolation({ finding, blocks }: JudgedFinding): Violation {
   return {
     id: 0,
     filePath: finding.file,
     rule: finding.rule,
-    message: finding.message,
-    indirectFix: finding.indirectFix ?? false,
+    message:
+      blocks || finding.line === undefined
+        ? finding.message
+        : `${finding.message} (line ${finding.line})`,
+    indirectFix: !blocks || (finding.indirectFix ?? false),
   };
 }
 
@@ -102,11 +95,11 @@ export async function recheckViolations(
   violations: readonly Violation[],
 ): Promise<boolean> {
   const files = [...directlyViolatedFiles(violations)];
-  const findings = criticalFindings(await gates.runForFiles(files));
-  if (findings.some((finding) => finding.rule === GATE_ERROR_RULE)) {
+  const judged = judgeReport(await gates.runForFiles(files));
+  if (judged.some(({ finding }) => finding.rule === GATE_ERROR_RULE)) {
     return false;
   }
-  const current = findings.map(gateViolation);
+  const current = judged.map(gateViolation);
   const stillViolated = directlyViolatedFiles(current);
   const fixed = new Set(files.filter((file) => !stillViolated.has(file)));
   if (fixed.size === 0) {

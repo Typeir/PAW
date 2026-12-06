@@ -63,12 +63,20 @@ export type {
   GatePort,
   GateResult,
   GateStats,
+  GateSeverity,
   HealthReport,
   QualityGate,
 } from './domain/gate.js';
 export { GATE_ERROR_RULE, GATE_FILE, SECRETS_GATE_ID, countGateFiles } from './domain/gate.js';
 
 export { readEscalation, validateConfig } from './domain/config.js';
+export {
+  DEFAULT_BLOCK_ON,
+  judgeFindings,
+  judgeReport,
+  readBlockOn,
+} from './domain/gateSeverity.js';
+export type { JudgedFinding } from './domain/gateSeverity.js';
 export type { ConfigDocument, ConfigProblem, PawConfig } from './domain/config.js';
 
 export {

@@ -65,7 +65,7 @@ beforeAll(async () => {
 
   const deps: DispatchHookDeps = {
     store: createMemoryStore(),
-    gates: createGateCache(root),
+    gates: createGateCache(root, () => undefined),
     isIgnored: () => false,
     connectors: { copilot: copilotHooksConnector },
   };

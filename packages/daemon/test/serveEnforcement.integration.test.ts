@@ -88,7 +88,7 @@ beforeAll(async () => {
 
   deps = {
     store: createMemoryStore(),
-    gates: createGateCache(root),
+    gates: createGateCache(root, () => undefined),
     isIgnored: () => false,
     connectors: { test: testConnector },
   };

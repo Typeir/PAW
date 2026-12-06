@@ -374,6 +374,7 @@ const gateReport = (over: Partial<HealthReport> = {}): HealthReport => ({
   timestamp: 't',
   mode: 'full',
   changedFiles: null,
+  blockOn: 'critical',
   overall: 'PASS',
   summary: { totalGates: 0, passed: 0, failed: 0, totalFindings: 0, hasCritical: false },
   gates: [],
@@ -419,6 +420,27 @@ describe('formatGateReport', () => {
       '  ✗ no-bad (critical) — 2 finding(s)',
       '      src/a.ts:3  no-bad: bad',
       '      src/b.ts  no-bad: worse',
+    ]);
+  });
+
+  it('says that nothing blocks when only warnings are left', () => {
+    const report = gateReport({
+      summary: { totalGates: 1, passed: 0, failed: 1, totalFindings: 1, hasCritical: false },
+      gates: [
+        {
+          gate: 'lint',
+          passed: false,
+          severity: 'critical',
+          findings: [{ file: 'src/a.ts', rule: 'soft', message: 'nit', severity: 'warning' }],
+          stats: { filesChecked: 1, findingsCount: 1, durationMs: 0 },
+        },
+      ],
+    });
+    expect(formatGateReport(report)).toEqual([
+      'gates: PASS · 0/1 gate(s) · 1 finding(s)',
+      '  ✗ lint (critical) — 1 finding(s)',
+      '      src/a.ts  soft: nit (warning)',
+      '  ✓ no finding blocks (blockOn: critical)',
     ]);
   });
 

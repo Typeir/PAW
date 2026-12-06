@@ -107,6 +107,14 @@ describe('recheckViolations', () => {
     expect(await store.outstanding()).toEqual([on('a.ts', true)]);
   });
 
+  it('turns a row into a nudge when its finding no longer reaches the threshold', async () => {
+    const store = scopedStore();
+    await store.raise([on('a.ts')], 'B');
+    const runner = gates([{ file: 'a.ts', rule: 'r', message: 'm', severity: 'warning' }]);
+    expect(await recheckViolations(store, runner, 'B', await store.outstanding())).toBe(true);
+    expect(await store.outstanding()).toEqual([on('a.ts', true)]);
+  });
+
   it('records no finding on a file it did not recheck', async () => {
     const store = scopedStore();
     await store.raise([on('a.ts')], 'B');

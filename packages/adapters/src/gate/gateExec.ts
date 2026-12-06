@@ -22,11 +22,12 @@ import path from 'node:path';
 import type {
   GateContext,
   GateResult,
+  GateSeverity,
   HealthReport,
   QualityGate,
 } from '@paw/core';
 
-import { applyIgnores, GATE_ERROR_RULE, SECRETS_GATE_ID } from '@paw/core';
+import { applyIgnores, GATE_ERROR_RULE, judgeFindings, SECRETS_GATE_ID } from '@paw/core';
 import { gitIgnored } from '../file/nodeGitIgnored.js';
 import { createNodePawIgnore } from '../file/nodePawIgnore.js';
 
@@ -196,24 +197,28 @@ async function runGate(
  *
  * @param {GateResult[]} results - Gate results.
  * @param {readonly string[]} relativePaths - Gated paths.
+ * @param {GateSeverity} blockOn - Lowest severity that blocks.
  * @returns {HealthReport} Aggregate report.
  */
 function assemble(
   results: GateResult[],
   relativePaths: readonly string[],
+  blockOn: GateSeverity,
 ): HealthReport {
-  const hasCritical = results.some((r) => !r.passed && r.severity === 'critical');
+  const reaches = (level: GateSeverity): boolean =>
+    judgeFindings(results, level).some(({ blocks }) => blocks);
   return {
     timestamp: new Date().toISOString(),
     mode: 'changed-only',
     changedFiles: relativePaths.map((f) => f.replace(/\\/g, '/')),
-    overall: hasCritical ? 'FAIL' : 'PASS',
+    blockOn,
+    overall: reaches(blockOn) ? 'FAIL' : 'PASS',
     summary: {
       totalGates: results.length,
       passed: results.filter((r) => r.passed).length,
       failed: results.filter((r) => !r.passed).length,
       totalFindings: results.reduce((n, r) => n + r.findings.length, 0),
-      hasCritical,
+      hasCritical: reaches('critical'),
     },
     gates: results,
   };
@@ -226,12 +231,14 @@ function assemble(
  * @param {string} rootDir - Absolute project root.
  * @param {readonly string[]} relativePaths - Edited paths relative to root.
  * @param {readonly QualityGate[]} gates - Gates to run.
+ * @param {GateSeverity} blockOn - Lowest severity that blocks.
  * @returns {Promise<HealthReport>} Report.
  */
 export async function executeGates(
   rootDir: string,
   relativePaths: readonly string[],
   gates: readonly QualityGate[],
+  blockOn: GateSeverity,
 ): Promise<HealthReport> {
   const given = relativePaths.map((file) => file.replace(/\\/g, '/'));
   const isPawIgnored = createNodePawIgnore(rootDir);
@@ -250,5 +257,5 @@ export async function executeGates(
     scope.paths.forEach((file) => seen.add(file));
     results.push(await runGate(gate, scope));
   }
-  return assemble(results, given.filter((file) => seen.has(file)));
+  return assemble(results, given.filter((file) => seen.has(file)), blockOn);
 }

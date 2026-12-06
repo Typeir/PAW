@@ -107,7 +107,7 @@ export async function startEnforcement(
       };
       const deps: DispatchHookDeps = {
         store,
-        gates: createGateCache(root),
+        gates: createGateCache(root, (reason) => note('warn', reason)),
         linters: createLinterRunner({
           root,
           enabled: async () => {

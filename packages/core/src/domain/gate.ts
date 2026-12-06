@@ -37,13 +37,18 @@ export type GatePort =
   | 'custom';
 
 /**
+ * Severity a gate or a finding declares.
+ */
+export type GateSeverity = 'critical' | 'warning';
+
+/**
  * A single quality gate. Implementations auto-discover from `.paw/gates/`.
  *
  * @interface QualityGate
  * @property {string} id - Unique kebab-case identifier.
  * @property {string} name - Human-readable display name.
  * @property {GatePort} port - Logical grouping.
- * @property {'critical' | 'warning'} severity - Base severity when this gate fail.
+ * @property {GateSeverity} severity - Base severity when this gate fail.
  * @property {string[]} appliesTo - File extensions this gate care about.
  * @property {string[]} [dependsOn] - Gate IDs that must run before this one.
  */
@@ -51,7 +56,7 @@ export interface QualityGate {
   readonly id: string;
   readonly name: string;
   readonly port: GatePort;
-  readonly severity: 'critical' | 'warning';
+  readonly severity: GateSeverity;
   readonly appliesTo: string[];
   readonly dependsOn?: string[];
   check(context: GateContext): Promise<GateResult>;
@@ -86,7 +91,7 @@ export interface GateContext {
  * @property {string} rule - Rule identifier within this gate.
  * @property {string} message - Human-readable violation description.
  * @property {string} [suggestion] - Actionable fix suggestion.
- * @property {'critical' | 'warning'} [severity] - Per-finding severity override.
+ * @property {GateSeverity} [severity] - Severity of this finding; default the gate result's.
  * @property {boolean} [indirectFix] - True if this finding cannot fix by editing violated file.
  */
 export interface GateFinding {
@@ -95,7 +100,7 @@ export interface GateFinding {
   rule: string;
   message: string;
   suggestion?: string;
-  severity?: 'critical' | 'warning';
+  severity?: GateSeverity;
   indirectFix?: boolean;
 }
 
@@ -139,7 +144,8 @@ export interface GateResult {
  * @property {string} timestamp - ISO timestamp of run.
  * @property {'full' | 'changed-only'} mode - Execution mode.
  * @property {string[] | null} changedFiles - Changed file list when scoped.
- * @property {'PASS' | 'FAIL'} overall - Aggregate result.
+ * @property {GateSeverity} blockOn - Lowest severity that blocks in this run.
+ * @property {'PASS' | 'FAIL'} overall - `FAIL` when at least one finding blocks.
  * @property {object} summary - Aggregate counters.
  * @property {GateResult[]} gates - Per-gate results.
  */
@@ -147,6 +153,7 @@ export interface HealthReport {
   timestamp: string;
   mode: 'full' | 'changed-only';
   changedFiles: string[] | null;
+  blockOn: GateSeverity;
   overall: 'PASS' | 'FAIL';
   summary: {
     totalGates: number;

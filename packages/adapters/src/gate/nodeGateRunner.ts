@@ -5,8 +5,8 @@
  * no daemon. Find project `.paw/gates/`, import each gate fresh, run
  * them through {@link executeGates}. Import per call for process that run
  * once and exit; daemon use {@link module:@paw/adapters/gate/gateCache} to
- * import once and invalidate by mtime. Defer: subprocess-runner gates,
- * `dependsOn` ordering.
+ * import once and invalidate by mtime. A config that does not read, or a
+ * refused `blockOn`, rejects the run. Defer: `dependsOn` ordering.
  *
  * @module @paw/adapters/gate/nodeGateRunner
  * @version 0.0.0
@@ -18,6 +18,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { GateRunner, HealthReport, QualityGate } from '@paw/core';
+import { nodeBlockOn } from './blockOn.js';
 import { GATE_FILE, executeGates } from './gateExec.js';
 
 /**
@@ -52,7 +53,7 @@ export function createNodeGateRunner(rootDir: string): GateRunner {
   return {
     async runForFiles(relativePaths: readonly string[]): Promise<HealthReport> {
       const gates = await loadGates(path.join(rootDir, '.paw', 'gates'));
-      return executeGates(rootDir, relativePaths, gates);
+      return executeGates(rootDir, relativePaths, gates, await nodeBlockOn(rootDir));
     },
   };
 }

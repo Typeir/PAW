@@ -50,9 +50,27 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+describe('createGateCache blockOn', () => {
+  it('reads the threshold per run, and falls back to critical on a refused value', async () => {
+    const reasons: string[] = [];
+    const runner = createGateCache(root, (reason) => reasons.push(reason));
+    const config = path.join(root, '.paw', 'config.json');
+    expect((await runner.runForFiles(['src/x.ts'])).blockOn).toBe('critical');
+    writeFileSync(config, '{"blockOn":"warning"}');
+    expect((await runner.runForFiles(['src/x.ts'])).blockOn).toBe('warning');
+    expect(reasons).toEqual([]);
+    writeFileSync(config, '{"blockOn":"all"}');
+    expect((await runner.runForFiles(['src/x.ts'])).blockOn).toBe('critical');
+    expect(reasons).toEqual([
+      'gates block on critical: Error: blockOn must be "critical" or "warning" in .paw/config.json',
+    ]);
+    rmSync(config);
+  });
+});
+
 describe('createGateCache ignores', () => {
   it('applies a .pawignore edit to a warm runner', async () => {
-    const runner = createGateCache(root);
+    const runner = createGateCache(root, () => undefined);
     expect((await runner.runForFiles(['src/x.ts'])).overall).toBe('FAIL');
     writeFileSync(path.join(root, '.pawignore'), 'src\n');
     expect((await runner.runForFiles(['src/x.ts'])).overall).toBe('PASS');
@@ -63,13 +81,13 @@ describe('createGateCache ignores', () => {
 
 describe('createGateCache', () => {
   it('imports and gates on the first run', async () => {
-    const report = await createGateCache(root).runForFiles(['src/x.ts']);
+    const report = await createGateCache(root, () => undefined).runForFiles(['src/x.ts']);
     expect(report.overall).toBe('FAIL');
     expect(report.summary.totalGates).toBe(2);
   });
 
   it('reuses cached gates on an unchanged run, and re-imports an edited gate', async () => {
-    const runner = createGateCache(root);
+    const runner = createGateCache(root, () => undefined);
 
     const first = await runner.runForFiles(['src/x.ts']);
     expect(first.overall).toBe('FAIL');
@@ -83,7 +101,7 @@ describe('createGateCache', () => {
   });
 
   it('drops a removed gate and skips an invalid module', async () => {
-    const runner = createGateCache(root);
+    const runner = createGateCache(root, () => undefined);
     const before = await runner.runForFiles(['src/x.ts']);
     expect(before.gates.some((g) => g.gate === 'second')).toBe(true);
 
@@ -97,7 +115,7 @@ describe('createGateCache', () => {
 
   it('clears the cache when the gates directory is gone', async () => {
     const bare = mkdtempSync(path.join(tmpdir(), 'paw-bare-'));
-    const runner = createGateCache(bare);
+    const runner = createGateCache(bare, () => undefined);
     const report = await runner.runForFiles(['src/x.ts']);
     expect(report.gates).toHaveLength(0);
     expect(report.overall).toBe('PASS');

@@ -27,6 +27,7 @@ const failingGates: GateRunner = {
       timestamp: 't',
       mode: 'changed-only',
       changedFiles: null,
+      blockOn: 'critical',
       overall: 'FAIL',
       summary: { totalGates: 1, passed: 0, failed: 1, totalFindings: 1, hasCritical: true },
       gates: [

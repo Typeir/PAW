@@ -3,7 +3,7 @@
  *
  * @fileoverview `tool.post` half of enforcement loop. Detector feed pre-tool
  * decision. Run project gates against files tool just changed, clear each file
- * stale violations, record fresh critical ones, return `block`.
+ * stale violations, record fresh ones, return `block` when one of them blocks.
  * `decidePreToolUse` consume that record on next `tool.pre`. Port from legacy
  * `postToolUse` hook, wired to {@link GateRunner} and {@link StorePort}.
  *
@@ -15,10 +15,11 @@
 
 import type { ToolPostEvent, PawResponse } from '../domain/event.js';
 import type { GateFinding } from '../domain/gate.js';
+import { judgeReport } from '../domain/gateSeverity.js';
 import { lintViolation } from '../domain/linters.js';
 import type { GateRunner, LinterRunner, StorePort } from '../ports/index.js';
 import { truncate } from '../domain/violation.js';
-import { criticalFindings, gateViolation, replaceViolations } from './recordedViolations.js';
+import { gateViolation, replaceViolations } from './recordedViolations.js';
 
 const MAX_RULE_LINES = 12;
 const MAX_MESSAGE = 160;
@@ -53,7 +54,7 @@ function clip(text: string): string {
  * Build block reason, one line per rule: count + sample. Capped both ways
  * (rule lines, total length).
  *
- * @param {readonly GateFinding[]} findings - Critical findings.
+ * @param {readonly GateFinding[]} findings - Blocking findings.
  * @returns {string} Bounded per-rule block reason.
  */
 function formatFindings(findings: readonly GateFinding[]): string {
@@ -90,11 +91,9 @@ function formatFindings(findings: readonly GateFinding[]): string {
  *
  * @description
  * Clear each edited file stale violations, session and project scope,
- * then record critical gate findings and any linter findings, and return
- * `block`; clean run record nothing and return `noop`. Only critical gate
- * findings decide the block — linter findings are deferred, so a run whose
- * findings are all lint records them and returns `noop`, and they nudge on
- * the next `tool.pre`.
+ * then record the gate findings and any linter findings. Return `block` when a
+ * gate finding reaches `blockOn`; otherwise `noop`, and what was recorded nudges
+ * on the next `tool.pre`.
  */
 export async function checkEdit(
   deps: CheckEditDeps,
@@ -105,16 +104,16 @@ export async function checkEdit(
     return { kind: 'noop' };
   }
 
-  const findings = criticalFindings(await deps.gates.runForFiles(paths));
+  const judged = judgeReport(await deps.gates.runForFiles(paths));
   const linted = paths.filter((p) => !deps.isIgnored(p));
   const lint = deps.linters ? await deps.linters.runForFiles(linted) : [];
   await replaceViolations(deps.store, event.sessionId, paths, [
-    ...findings.map(gateViolation),
+    ...judged.map(gateViolation),
     ...lint.map(lintViolation),
   ]);
 
-  if (findings.length === 0) {
-    return { kind: 'noop' };
-  }
-  return { kind: 'block', reason: formatFindings(findings) };
+  const blocking = judged.filter(({ blocks }) => blocks).map(({ finding }) => finding);
+  return blocking.length === 0
+    ? { kind: 'noop' }
+    : { kind: 'block', reason: formatFindings(blocking) };
 }

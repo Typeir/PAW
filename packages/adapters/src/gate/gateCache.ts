@@ -16,7 +16,14 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { GateRunner, HealthReport, QualityGate } from '@paw/core';
+import {
+  DEFAULT_BLOCK_ON,
+  type GateRunner,
+  type GateSeverity,
+  type HealthReport,
+  type QualityGate,
+} from '@paw/core';
+import { nodeBlockOn } from './blockOn.js';
 import { GATE_FILE, executeGates } from './gateExec.js';
 
 /**
@@ -79,18 +86,28 @@ async function loadCached(
 
 /**
  * Create warm {@link GateRunner} bound to project root. Cache live for runner
- * lifetime — the daemon's.
+ * lifetime — the daemon's. `blockOn` is read per run; when it does not read, the
+ * run uses {@link DEFAULT_BLOCK_ON}.
  *
  * @param {string} rootDir - Absolute project root; gates live under `.paw/gates`.
+ * @param {(reason: string) => void} report - Receive why the default threshold is in force.
  * @returns {GateRunner} Runner import gates once, invalidate by stat.
  */
-export function createGateCache(rootDir: string): GateRunner {
+export function createGateCache(rootDir: string, report: (reason: string) => void): GateRunner {
   const cache = new Map<string, CachedGate>();
   const gatesDir = path.join(rootDir, '.paw', 'gates');
+  const blockOn = async (): Promise<GateSeverity> => {
+    try {
+      return await nodeBlockOn(rootDir);
+    } catch (err: unknown) {
+      report(`gates block on ${DEFAULT_BLOCK_ON}: ${String(err)}`);
+      return DEFAULT_BLOCK_ON;
+    }
+  };
   return {
     async runForFiles(relativePaths: readonly string[]): Promise<HealthReport> {
       const gates = await loadCached(gatesDir, cache);
-      return executeGates(rootDir, relativePaths, gates);
+      return executeGates(rootDir, relativePaths, gates, await blockOn());
     },
   };
 }

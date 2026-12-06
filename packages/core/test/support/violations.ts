@@ -24,6 +24,7 @@ export function report(findings: GateFinding[]): HealthReport {
     timestamp: 't',
     mode: 'changed-only',
     changedFiles: null,
+    blockOn: 'critical',
     overall: failed === 1 ? 'FAIL' : 'PASS',
     summary: {
       totalGates: 1,

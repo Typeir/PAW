@@ -12,6 +12,8 @@
  * @since 5.0.0
  */
 
+import type { GateSeverity } from './gate.js';
+import { readBlockOn } from './gateSeverity.js';
 import type { ModelCapabilities } from './role.js';
 
 /**
@@ -25,6 +27,7 @@ import type { ModelCapabilities } from './role.js';
  * @property {readonly string[]} [exemptTools] - Read-only tools never blocked by violations.
  * @property {readonly string[]} [sourceDirectories] - Directories gates scan by default.
  * @property {boolean} [escalateViolations] - Move a session's unresolved blocking violations to project scope when it ends; default false.
+ * @property {GateSeverity} [blockOn] - Lowest gate severity that blocks; default `critical`.
  */
 export interface PawConfig {
   readonly root: string;
@@ -34,6 +37,7 @@ export interface PawConfig {
   readonly exemptTools?: readonly string[];
   readonly sourceDirectories?: readonly string[];
   readonly escalateViolations?: boolean;
+  readonly blockOn?: GateSeverity;
 }
 
 /**
@@ -122,6 +126,10 @@ export function validateConfig(
   const escalation = readEscalation(c);
   if (!escalation.ok) {
     problems.push({ field: 'escalateViolations', message: escalation.reason });
+  }
+  const blockOn = readBlockOn(c);
+  if (!blockOn.ok) {
+    problems.push({ field: 'blockOn', message: blockOn.reason });
   }
   return problems;
 }

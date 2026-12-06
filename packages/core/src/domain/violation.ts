@@ -17,7 +17,7 @@
  * @property {string} filePath - Project-relative, forward-slash path adapter normalise.
  * @property {string} rule - Gate or hook rule raise it.
  * @property {string} message - Human-readable description show to agent.
- * @property {boolean} indirectFix - True when fix need different file (e.g. missing test); edit flagged file no clear it.
+ * @property {boolean} indirectFix - True when it nudges and never blocks: the fix needs a different file (e.g. missing test), or the finding is below `blockOn`.
  */
 export interface Violation {
   readonly id: number;
@@ -81,7 +81,7 @@ export function formatIndirectNudge(violations: readonly Violation[]): string {
   if (violations.length > MAX_ITEMS) {
     shown.push(`- …and ${violations.length - MAX_ITEMS} more`);
   }
-  return truncate(`Indirect fix required before continuing:\n${shown.join('\n')}`);
+  return truncate(`Open findings. They do not block; fix them before you finish:\n${shown.join('\n')}`);
 }
 
 /**
