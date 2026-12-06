@@ -14,7 +14,7 @@
 
 import type { Decision } from '../domain/enforcement.js';
 import type { PawEvent, PawResponse } from '../domain/event.js';
-import type { GateRunner, LinterRunner, StorePort } from '../ports/index.js';
+import type { GateRunner, StorePort } from '../ports/index.js';
 import { checkEdit } from './checkEdit.js';
 import { checkTool, type CheckToolRequest } from './checkTool.js';
 import { endSession } from './endSession.js';
@@ -28,7 +28,6 @@ import type { LateGates } from './lateGates.js';
  * @property {ReadonlySet<string>} exemptTools - Read-only tools no violate ever block.
  * @property {(path: string) => boolean} isIgnored - Say if path pawignored.
  * @property {GateRunner} [gates] - Run gates on edited files for `tool.post`; omit to skip detection.
- * @property {LinterRunner} [linters] - Run enabled linter connectors on edited files for `tool.post`; findings deferred. Omit to run no linters.
  * @property {LateGates} [late] - Detached gates, to run behind the hooks; omit for none.
  * @property {(sessionId: string | null) => Promise<string>} [loadL1] - Make L1 context block for prompt; omit to inject nothing.
  * @property {() => Promise<boolean>} [escalates] - Whether violations escalate at `session.end` and escalated ones block every session; omit for never.
@@ -39,7 +38,6 @@ export interface HandleDeps {
   readonly exemptTools: ReadonlySet<string>;
   readonly isIgnored: (path: string) => boolean;
   readonly gates?: GateRunner;
-  readonly linters?: LinterRunner;
   readonly late?: LateGates;
   readonly loadL1?: (sessionId: string | null) => Promise<string>;
   readonly escalates?: () => Promise<boolean>;
@@ -93,8 +91,6 @@ export async function handleEvent(
         {
           store: deps.store,
           gates: deps.gates,
-          isIgnored: deps.isIgnored,
-          ...(deps.linters === undefined ? {} : { linters: deps.linters }),
           ...(deps.late === undefined ? {} : { late: deps.late }),
         },
         { ...event, editedPaths: event.editedPaths.map(rel) },

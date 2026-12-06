@@ -18,7 +18,7 @@ host's native payload into a canonical `PawEvent`; `handleEvent` routes it. Thre
 ```
  prompt.submitted ──▶ inject L1 context          (input:  what the model is told)
  tool.pre         ──▶ allow · allow+nudge · deny (input:  what the model may do)
- tool.post        ──▶ gates + linters → store    (output: what the model actually did)
+ tool.post        ──▶ gates → store              (output: what the model actually did)
                           │
                           └── violations recorded here are what the NEXT tool.pre reads
 ```
@@ -61,12 +61,28 @@ reorder it:
 6. Only indirect-fix violations remain → allow **with a nudge** in `additionalContext`.
 7. Otherwise a direct violation exists elsewhere → deny, naming the files.
 
-Two severity classes, and the difference is the whole ergonomic design:
+Findings come from `.paw/gates/*.gate.*`, the repo's own rules, linters included. Their severity
+decides what they do:
 
-- **Critical gate findings block.** They come from `.paw/gates/*.gate.*` and are the repo's own rules.
-- **Linter findings never block.** `tsc`/`eslint` connector findings are always recorded with
-  `indirectFix: true`. They nudge on a later tool call and clear in any order. A linter must not be
-  able to deny an edit.
+- **At or above `blockOn`: the finding blocks.** `blockOn` in `.paw/config.json` is `critical`
+  (default) or `warning`. A finding's own `severity` wins over its gate's.
+- **Below it: the finding nudges.** It is recorded with `indirectFix: true`, shows up on a later tool
+  call, and clears in any order. `info` findings are not recorded.
+- `paw gates` exits 1 only when a finding blocks, by the same rule.
+- `paw doctor` refuses another value of `blockOn`; pawd logs it and uses `critical`; `paw gates` fails.
+
+### Tool gates and detached gates
+
+A gate declares either `check`, its own code, or `tool`, a command whose output PAW reads. Examples for
+ESLint and `tsc`: [docs/16-linters-as-gates.md](docs/16-linters-as-gates.md).
+
+- A tool that does not start, times out, prints something unexpected, or fails without a finding is a
+  `gate-error`, which is critical. Findings on files the gate was not given are dropped.
+- **`detached: true`** runs a gate after the hook has answered. Its findings are project-scoped and
+  never block a tool, whatever their severity; `paw gates` waits for it and counts them in full.
+- One detached run at a time. It covers the edited files and every file that still has a late finding.
+  An edit clears the file's late findings; the result for a file edited during a run is dropped, and
+  the next run covers it. A detached gate that fails changes no row and goes to `.paw/daemon.log`.
 
 ## Architecture
 
@@ -206,22 +222,21 @@ repository. Do not report "unverified" for anything a scratch repository can sho
 ## Ignoring files and findings
 
 `paw gates`, the TUI, and pawd share one implementation: `pawIgnoreMatcher` and `applyIgnores` in
-core, called from `executeGates` in `@paw/adapters`. pawd also uses the matcher for `tool.pre` and
-for linters.
+core, called from `executeGates` in `@paw/adapters`. pawd also uses the matcher for `tool.pre`.
 
 - **`.pawignore`** at the repository root: one glob per line, `#` comments. A line that matches a
   directory covers everything below it, so `dir`, `dir/`, and `dir/*` all cover nested files. A name
   without an inner `/` matches at any depth; a pattern with one is anchored at the root. `!` is not
   supported. `.paw`, `.git`, `node_modules`, `dist`, `coverage`, and `.next` are always skipped.
-- An ignored file reaches no linter and no gate except the secrets gate. Its recorded violations stop
+- An ignored file reaches no gate except the secrets gate. Its recorded violations stop
   blocking, unless the secrets gate still reports them.
 - **The secrets gate** is the gate with id `secrets`. `.pawignore` and the built-in skips do not apply
   to it: it gets every given file that git does not ignore, tracked files in `.paw/` included. A file
   that is tracked or staged is never git-ignored. Files in a submodule follow the submodule's rules.
   Where git gives no answer, the built-in skips apply.
 - **Directives** in a block, MDX, or HTML comment: `paw:gate:{id}[:{rule}] ignore` for the whole
-  file, `ignore-nextline` for the next line. `*` matches any gate or rule. They apply to gate
-  findings, not linter findings, and never to `gate-error`. They work for the secrets gate too.
+  file, `ignore-nextline` for the next line. `*` matches any gate or rule. They never
+  apply to `gate-error`. They work for the secrets gate too.
 - The `.env` denial in `tool.pre` is not a gate and is not affected by either form.
 
 ## Sessions and violations
@@ -237,7 +252,7 @@ session sees its own rows and the project's.
   deleted: the row keeps its session, and still blocks that session if it is resumed. **Turning it on
   again** makes the rows that are still unresolved block every session again; the recheck below clears
   the ones fixed in between. Violations of sessions that ended while it was off do not escalate.
-- Indirect-fix violations, linter findings included, do not escalate. They never block, so nothing
+- Indirect-fix violations, findings below `blockOn` included, do not escalate. They never block, so nothing
   would recheck them.
 - A project-scoped or escalated violation clears when any session's edit passes the gates, or at the
   recheck before a deny: the file was fixed, deleted, or ignored outside a session. A gate that throws

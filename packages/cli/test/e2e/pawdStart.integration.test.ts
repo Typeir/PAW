@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '@paw/adapters';
-import type { LogEntry, StorePort } from '@paw/core';
+import type { LogEntry } from '@paw/core';
 import { socketPath, tokenPath } from '@paw/daemon';
 import type { SocketServerHandle } from '@paw/daemon';
 import { startEnforcement } from '../../src/application/pawdStart.js';
@@ -49,6 +49,42 @@ function project(prefix: string): string {
   );
   writeFileSync(path.join(root, 'src', 'other.ts'), 'export const y = 2;\n');
   return root;
+}
+
+/**
+ * Put a stand-in npm tool into a project.
+ *
+ * @param {string} root - Project root.
+ * @param {string} name - Package name.
+ * @param {string} bin - Command the package ships.
+ * @param {string} script - Body of the command.
+ */
+function npmTool(root: string, name: string, bin: string, script: string): void {
+  const home = path.join(root, 'node_modules', name);
+  mkdirSync(home, { recursive: true });
+  writeFileSync(path.join(home, 'package.json'), JSON.stringify({ name, bin: { [bin]: 'cli.js' } }));
+  writeFileSync(path.join(home, 'cli.js'), script);
+}
+
+/**
+ * Write a critical tool gate for `.ts` files whose id is also its command.
+ *
+ * @param {string} root - Project root.
+ * @param {{ id: string; package?: string; args: string; output: string; detached?: boolean }} gate - Gate fields; `args` is source text, `package` defaults to the id.
+ */
+function toolGate(
+  root: string,
+  gate: { id: string; package?: string; args: string; output: string; detached?: boolean },
+): void {
+  writeFileSync(
+    path.join(root, '.paw', 'gates', `${gate.id}.gate.mjs`),
+    `export const gate = {
+  id: '${gate.id}', name: '${gate.id}', port: 'code-quality', severity: 'critical', appliesTo: ['.ts'],
+  detached: ${gate.detached ?? false},
+  tool: { package: '${gate.package ?? gate.id}', bin: '${gate.id}', args: ${gate.args}, output: '${gate.output}' },
+};
+`,
+  );
 }
 
 const endpointOf = (root: string) =>
@@ -209,114 +245,108 @@ describe('startEnforcement', () => {
     }
   });
 
-  it('lands an enabled linter’s findings as deferred violations', async () => {
+  it('blocks on an ESLint error through a tool gate, nudges on its warning, and clears both', async () => {
     const root = project('paw-start-lint-');
-    // Stands in for the repo's own eslint: the runner executes each tool's JS
-    // entry under node, so a fake entry proves the whole path on any platform.
-    const entryDir = path.join(root, 'node_modules', 'eslint', 'bin');
-    mkdirSync(entryDir, { recursive: true });
-    const report = JSON.stringify([
-      {
-        filePath: 'src/other.ts',
-        messages: [
-          { ruleId: 'no-debugger', line: 2, message: 'Unexpected debugger' },
-        ],
-      },
-    ]);
-    writeFileSync(
-      path.join(entryDir, 'eslint.js'),
-      `console.log(${JSON.stringify(report)});\n`,
+    npmTool(
+      root,
+      'eslint',
+      'eslint',
+      `const { readFileSync } = require('node:fs');
+       const { resolve } = require('node:path');
+       const found = [['debugger', 'no-debugger', 2], ['console', 'no-console', 1]];
+       console.log(JSON.stringify(process.argv.slice(2).map((file) => ({
+         filePath: resolve(file),
+         messages: found
+           .filter(([word]) => readFileSync(file, 'utf8').includes(word))
+           .map(([word, ruleId, severity]) => ({ ruleId, severity, line: 1, message: 'no ' + word })),
+       }))));`,
     );
-    writeFileSync(
-      path.join(root, '.paw', 'config.json'),
-      JSON.stringify({ connectors: ['eslint'] }),
-    );
+    toolGate(root, { id: 'eslint', args: '(files) => files', output: 'eslint' });
+    writeFileSync(path.join(root, 'src', 'x.ts'), 'export const x = 1;\n');
+    const other = path.join(root, 'src', 'other.ts');
+    writeFileSync(other, 'debugger; console.log(1);\n');
 
-    let store!: StorePort;
-    const handle = await startEnforcement(root, {
-      makeStore: async () => {
-        store = await createMemoryStore();
-        return store;
-      },
-    });
+    const store = createMemoryStore();
+    const handle = await startEnforcement(root, { makeStore: () => store });
     try {
-      expect(await hook(root, 'tool.post', 'src/other.ts')).toEqual({
-        continue: true,
-      });
-      const outstanding = await store.outstanding();
-      expect(outstanding).toEqual([
-        expect.objectContaining({
-          filePath: 'src/other.ts',
-          rule: 'eslint/no-debugger',
-          message: 'Unexpected debugger (line 2)',
-          indirectFix: true,
-        }),
+      expect(await hook(root, 'tool.post', 'src/other.ts')).toMatchObject({ decision: 'block' });
+      expect((await store.outstanding()).map((row) => [row.rule, row.indirectFix])).toEqual([
+        ['eslint/no-debugger', false],
+        ['eslint/no-console', true],
       ]);
+      expect(JSON.stringify(await hook(root, 'tool.pre', 'src/x.ts'))).toContain('deny');
+
+      writeFileSync(other, 'console.log(1);\n');
+      expect(await hook(root, 'tool.post', 'src/other.ts')).toEqual({ continue: true });
+      const nudge = JSON.stringify(await hook(root, 'tool.pre', 'src/x.ts'));
+      expect(nudge).toContain('no console (line 1)');
+      expect(nudge).not.toContain('deny');
+
+      writeFileSync(other, 'export const y = 2;\n');
+      await hook(root, 'tool.post', 'src/other.ts');
+      expect(await store.outstanding()).toEqual([]);
     } finally {
       await handle.close();
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it('logs that linters are off when the config does not read', async () => {
-    const root = project('paw-start-badcfg-');
+  it('records a detached gate behind the hook and clears it when another file fixes it', async () => {
+    const root = project('paw-start-late-');
+    npmTool(
+      root,
+      'typescript',
+      'tsc',
+      `const { readFileSync } = require('node:fs');
+       if (!readFileSync('src/x.ts', 'utf8').includes('export const z')) {
+         console.log('src/other.ts(1,10): error TS2305: no exported member z.');
+         process.exitCode = 2;
+       }`,
+    );
+    toolGate(root, { id: 'tsc', package: 'typescript', args: '() => []', output: 'tsc', detached: true });
+    const store = createMemoryStore();
+    const handle = await startEnforcement(root, { makeStore: () => store });
+    try {
+      writeFileSync(path.join(root, 'src', 'other.ts'), "import { z } from './x';\n");
+      expect(await hook(root, 'tool.post', 'src/other.ts')).toEqual({ continue: true });
+      await vi.waitFor(async () =>
+        expect(await store.unresolvedFor(null)).toEqual([
+          expect.objectContaining({
+            filePath: 'src/other.ts',
+            rule: 'tsc/TS2305',
+            message: 'no exported member z. (line 1)',
+            indirectFix: true,
+          }),
+        ]),
+      { timeout: 10_000 });
+
+      writeFileSync(path.join(root, 'src', 'x.ts'), 'export const z = 1;\n');
+      await hook(root, 'tool.post', 'src/x.ts');
+      await vi.waitFor(async () => expect(await store.outstanding()).toEqual([]), {
+        timeout: 10_000,
+      });
+    } finally {
+      await handle.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('logs a refused threshold, and a detached gate that did not run', async () => {
+    const root = project('paw-start-log-');
+    toolGate(root, { id: 'tsc', package: 'typescript', args: '() => []', output: 'tsc', detached: true });
+    writeFileSync(path.join(root, '.paw', 'config.json'), '{"blockOn":"all"}');
     const entries: LogEntry[] = [];
     const handle = await startEnforcement(root, {
       makeStore: createMemoryStore,
-      readConfig: async () => {
-        throw new Error('config is not JSON');
-      },
       log: { append: (entry) => entries.push(entry) },
     });
     try {
-      await hook(root, 'tool.post', 'src/other.ts');
-      expect(entries).toEqual([
-        expect.objectContaining({
-          level: 'warn',
-          message: 'linters off: .paw/config.json did not read: Error: config is not JSON',
-        }),
-      ]);
-    } finally {
-      await handle.close();
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it('logs a linter that did not run, and late findings the store refused', async () => {
-    const root = project('paw-start-late-');
-    const tscDir = path.join(root, 'node_modules', 'typescript', 'bin');
-    mkdirSync(tscDir, { recursive: true });
-    writeFileSync(
-      path.join(tscDir, 'tsc'),
-      `console.log(${JSON.stringify('src/other.ts(1,1): error TS2304: Cannot find name x.')});\n`,
-    );
-    writeFileSync(
-      path.join(root, '.paw', 'config.json'),
-      JSON.stringify({ connectors: ['tsc', 'eslint'] }),
-    );
-    const entries: LogEntry[] = [];
-    const handle = await startEnforcement(root, {
-      makeStore: async () => {
-        const store = await createMemoryStore();
-        return {
-          ...store,
-          raise: async (violations, sessionId) => {
-            if (sessionId === null) {
-              throw new Error('store is read-only');
-            }
-            return store.raise(violations, sessionId);
-          },
-        };
-      },
-      log: { append: (entry) => entries.push(entry) },
-    });
-    try {
-      await hook(root, 'tool.post', 'src/other.ts');
+      expect(await hook(root, 'tool.post', 'src/other.ts')).toEqual({ continue: true });
       await vi.waitFor(() =>
         expect(entries.map((entry) => entry.message)).toEqual(
           expect.arrayContaining([
-            expect.stringMatching(/^eslint did not run: /),
-            'late linter findings not recorded: Error: store is read-only',
+            'gates block on critical: Error: blockOn must be "critical" or "warning" in .paw/config.json',
+            expect.stringMatching(/^gate tsc did not run: ENOENT/),
           ]),
         ),
       );

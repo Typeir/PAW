@@ -148,23 +148,6 @@ describe('handleEvent', () => {
     expect(r).toEqual({ kind: 'block', reason: expect.stringContaining('BADCODE') });
   });
 
-  it('hands the edited paths to the linter runner when one is present', async () => {
-    const seen: string[][] = [];
-    await handleEvent(
-      toolPost(),
-      deps({
-        gates: failingGates,
-        linters: {
-          runForFiles: async (paths) => {
-            seen.push([...paths]);
-            return [];
-          },
-        },
-      }),
-    );
-    expect(seen).toHaveLength(1);
-  });
-
   it('hands the edited paths to the detached gates when there are some', async () => {
     const asked: string[][] = [];
     await handleEvent(

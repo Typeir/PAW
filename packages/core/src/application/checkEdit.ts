@@ -16,8 +16,7 @@
 import type { ToolPostEvent, PawResponse } from '../domain/event.js';
 import type { GateFinding } from '../domain/gate.js';
 import { judgeReport } from '../domain/gateSeverity.js';
-import { lintViolation } from '../domain/linters.js';
-import type { GateRunner, LinterRunner, StorePort } from '../ports/index.js';
+import type { GateRunner, StorePort } from '../ports/index.js';
 import { truncate } from '../domain/violation.js';
 import type { LateGates } from './lateGates.js';
 import { gateViolation, replaceViolations } from './recordedViolations.js';
@@ -31,15 +30,11 @@ const MAX_MESSAGE = 160;
  * @interface CheckEditDeps
  * @property {StorePort} store - Clear violation there, record there.
  * @property {GateRunner} gates - Run project gates against edited files.
- * @property {(path: string) => boolean} isIgnored - Path pawignored? linters skip it; gate runner applies its own ignores.
- * @property {LinterRunner} [linters] - Run enabled linter connectors on the same files; findings recorded deferred. Omit to run no linters.
  * @property {LateGates} [late] - Detached gates, to run on the same files after the response; omit for none.
  */
 export interface CheckEditDeps {
   readonly store: StorePort;
   readonly gates: GateRunner;
-  readonly isIgnored: (path: string) => boolean;
-  readonly linters?: LinterRunner;
   readonly late?: LateGates;
 }
 
@@ -94,9 +89,9 @@ function formatFindings(findings: readonly GateFinding[]): string {
  *
  * @description
  * Clear each edited file stale violations, session and project scope,
- * then record the gate findings and any linter findings. Return `block` when a
- * gate finding reaches `blockOn`; otherwise `noop`, and what was recorded nudges
- * on the next `tool.pre`. Detached gates are asked to run and not waited for.
+ * then record the gate findings. Return `block` when one reaches `blockOn`;
+ * otherwise `noop`, and what was recorded nudges on the next `tool.pre`.
+ * Detached gates are asked to run and not waited for.
  */
 export async function checkEdit(
   deps: CheckEditDeps,
@@ -108,12 +103,7 @@ export async function checkEdit(
   }
 
   const judged = judgeReport(await deps.gates.runForFiles(paths));
-  const linted = paths.filter((p) => !deps.isIgnored(p));
-  const lint = deps.linters ? await deps.linters.runForFiles(linted) : [];
-  await replaceViolations(deps.store, event.sessionId, paths, [
-    ...judged.map(gateViolation),
-    ...lint.map(lintViolation),
-  ]);
+  await replaceViolations(deps.store, event.sessionId, paths, judged.map(gateViolation));
 
   deps.late?.request(paths);
 

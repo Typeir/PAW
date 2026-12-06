@@ -68,7 +68,7 @@ describe('replaceViolations', () => {
     expect(store.scopeOf('b.ts')).toEqual(['B']);
   });
 
-  it('does not turn a session violation into a project one over a project-scoped lint finding', async () => {
+  it('does not turn a session violation into a project one over a project-scoped nudge', async () => {
     const store = scopedStore();
     await store.raise([on('a.ts', true)], null);
     await replaceViolations(store, 'B', ['a.ts'], [on('a.ts')]);

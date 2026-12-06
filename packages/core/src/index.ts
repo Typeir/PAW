@@ -304,14 +304,6 @@ export {
 } from './application/moduleSkills.js';
 export type { SkillPlacement, SkillPlan } from './application/moduleSkills.js';
 
-export {
-  linterCommandFor,
-  lintViolation,
-  parseEslintJson,
-  parseTscOutput,
-} from './domain/linters.js';
-export type { LintFinding, LinterCommand } from './domain/linters.js';
-
 export { CONTEXT_HEADING, composeBrief } from './application/composeBrief.js';
 
 export { checkTool } from './application/checkTool.js';
@@ -367,7 +359,6 @@ export type {
   DetachedGates,
   GateRunner,
   HostConnector,
-  LinterRunner,
   ModelPort,
   ModelRequest,
   ModelResponse,

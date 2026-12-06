@@ -14,8 +14,6 @@ import {
   type GateResult,
   type GateRunner,
   type HealthReport,
-  type LintFinding,
-  type LinterRunner,
   type StorePort,
   type ToolPostEvent,
   type Violation,
@@ -117,7 +115,7 @@ describe('checkEdit — nothing to gate', () => {
   it('is a no-op when no files were edited', async () => {
     const store = fakeStore();
     const r = await checkEdit(
-      { store: store.port, gates: runnerOf([]), isIgnored: () => false },
+      { store: store.port, gates: runnerOf([]) },
       event([]),
     );
     expect(r).toEqual({ kind: 'noop' });
@@ -130,7 +128,7 @@ describe('checkEdit — clean run', () => {
   it('clears stale violations and stays silent when gates pass', async () => {
     const store = fakeStore();
     const r = await checkEdit(
-      { store: store.port, gates: runnerOf([result({ passed: true })]), isIgnored: () => false },
+      { store: store.port, gates: runnerOf([result({ passed: true })]) },
       event(['src/a.ts']),
     );
     expect(r).toEqual({ kind: 'noop' });
@@ -148,7 +146,6 @@ describe('checkEdit — clean run', () => {
       {
         store: store.port,
         gates: runnerOf([]),
-        isIgnored: () => false,
         late: {
           request: (paths) => asked.push({ paths: [...paths], resolved: store.resolved.length }),
         },
@@ -166,7 +163,6 @@ describe('checkEdit — clean run', () => {
         gates: runnerOf([
           result({ severity: 'warning', findings: [{ file: 'src/a.ts', line: 4, rule: 'style', message: 'nit' }] }),
         ]),
-        isIgnored: () => false,
       },
       event(['src/a.ts']),
     );
@@ -189,7 +185,6 @@ describe('checkEdit — clean run', () => {
             ],
           }),
         ]),
-        isIgnored: () => false,
       },
       event(['src/a.ts']),
     );
@@ -216,7 +211,6 @@ describe('checkEdit — critical run blocks and records', () => {
             ],
           }),
         ]),
-        isIgnored: () => false,
       },
       event(['src/a.ts']),
     );
@@ -241,7 +235,7 @@ describe('checkEdit — critical run blocks and records', () => {
       message: 'x'.repeat(200),
     }));
     const r = await checkEdit(
-      { store: store.port, gates: runnerOf([result({ findings })]), isIgnored: () => false },
+      { store: store.port, gates: runnerOf([result({ findings })]) },
       event(['src/f0.ts']),
     );
 
@@ -255,114 +249,15 @@ describe('checkEdit — critical run blocks and records', () => {
     }
   });
 
-  it('hands ignored paths to the gate runner and not to the linters', async () => {
-    const store = fakeStore();
+  it('hands every edited path to the gate runner, which applies the ignores', async () => {
     const gated: string[][] = [];
-    const linted: string[][] = [];
-    const linters: LinterRunner = {
-      async runForFiles(paths) {
-        linted.push([...paths]);
-        return [];
-      },
-    };
     const gates: GateRunner = {
       async runForFiles(paths) {
         gated.push([...paths]);
-        return runnerOf([
-          result({ findings: [{ file: 'src/a.ts', rule: 'no-bad', message: 'x' }] }),
-        ]).runForFiles(paths);
+        return runnerOf([]).runForFiles(paths);
       },
     };
-    const r = await checkEdit(
-      { store: store.port, gates, linters, isIgnored: (p) => p.startsWith('dist/') },
-      event(['dist/skip.js', 'src/a.ts']),
-    );
+    await checkEdit({ store: fakeStore().port, gates }, event(['dist/skip.js', 'src/a.ts']));
     expect(gated).toEqual([['dist/skip.js', 'src/a.ts']]);
-    expect(linted).toEqual([['src/a.ts']]);
-    expect(r.kind).toBe('block');
-  });
-});
-
-describe('checkEdit — linter connectors', () => {
-  /**
-   * Linter runner answering fixed findings, recording what it was asked.
-   *
-   * @param findings - Findings to answer with.
-   * @param seen - Accumulator for the paths it was handed.
-   */
-  const lintersOf = (findings: LintFinding[], seen: string[][] = []): LinterRunner => ({
-    async runForFiles(paths) {
-      seen.push([...paths]);
-      return findings;
-    },
-  });
-
-  it('records lint findings as deferred violations without blocking', async () => {
-    const store = fakeStore();
-    const seen: string[][] = [];
-    const r = await checkEdit(
-      {
-        store: store.port,
-        gates: runnerOf([result({ passed: true })]),
-        isIgnored: () => false,
-        linters: lintersOf(
-          [{ filePath: 'src/a.ts', line: 3, rule: 'eslint/no-unused-vars', message: 'x unused' }],
-          seen,
-        ),
-      },
-      event(['src/a.ts']),
-    );
-
-    expect(r).toEqual({ kind: 'noop' });
-    expect(seen).toEqual([['src/a.ts']]);
-    expect(store.raised[0].violations).toEqual([
-      {
-        id: 0,
-        filePath: 'src/a.ts',
-        rule: 'eslint/no-unused-vars',
-        message: 'x unused (line 3)',
-        indirectFix: true,
-      },
-    ]);
-  });
-
-  it('raises lint findings beside critical gate findings, blocking on the gate alone', async () => {
-    const store = fakeStore();
-    const r = await checkEdit(
-      {
-        store: store.port,
-        gates: runnerOf([
-          result({ findings: [{ file: 'src/a.ts', rule: 'no-bad', message: 'bad' }] }),
-        ]),
-        isIgnored: () => false,
-        linters: lintersOf([
-          { filePath: 'src/a.ts', line: 0, rule: 'tsc/TS2304', message: 'Cannot find name' },
-        ]),
-      },
-      event(['src/a.ts']),
-    );
-
-    expect(r.kind).toBe('block');
-    expect(r.kind === 'block' && r.reason).toContain('no-bad');
-    expect(r.kind === 'block' && r.reason).not.toContain('TS2304');
-    expect(store.raised[0].violations.map((v) => [v.rule, v.indirectFix])).toEqual([
-      ['no-bad', false],
-      ['tsc/TS2304', true],
-    ]);
-  });
-
-  it('records nothing when the linters find nothing', async () => {
-    const store = fakeStore();
-    const r = await checkEdit(
-      {
-        store: store.port,
-        gates: runnerOf([result({ passed: true })]),
-        isIgnored: () => false,
-        linters: lintersOf([]),
-      },
-      event(['src/a.ts']),
-    );
-    expect(r).toEqual({ kind: 'noop' });
-    expect(store.raised).toEqual([]);
   });
 });

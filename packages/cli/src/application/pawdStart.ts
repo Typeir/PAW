@@ -7,14 +7,11 @@
  * connectors — write handshake token, serve them over socket via
  * {@link serveEnforcement} (doc 10 §2, §8). Invoked by an autostart spawn.
  *
- * Enabled linter connectors are read from `.paw/config.json` per run, so
- * enabling one in any surface takes effect on the next edit. The
+ * Gates, `.pawignore`, and `blockOn` are read per run. The
  * `escalateViolations` switch is read per session end, and per tool call while
- * an escalated violation depends on it. Findings from the
- * detached whole-project run land straight in the store as deferred
- * violations, since they arrive long after their hook call answered. A linter
- * that does not run, an unreadable config, or late findings the store refuses
- * are written to `.paw/daemon.log`, the log the console shows.
+ * an escalated violation depends on it. Detached gates run behind the hooks and
+ * record into the store themselves. A gate that did not run behind a hook, or an
+ * unreadable config, goes to `.paw/daemon.log`; enforcement continues.
  *
  * @module @paw/cli/application/pawdStart
  * @version 0.0.0
@@ -35,8 +32,6 @@ import {
 import { claudeHooksConnector, copilotHooksConnector, sdkHooksConnector } from '@paw/connectors';
 import {
   createLateGates,
-  enabledConnectorIds,
-  lintViolation,
   readEscalation,
   toProjectRelative,
   type ConfigDocument,
@@ -44,7 +39,6 @@ import {
   type StorePort,
 } from '@paw/core';
 import {
-  createLinterRunner,
   createNodeLogSink,
   serveEnforcement,
   socketPath,
@@ -112,23 +106,6 @@ export async function startEnforcement(
         store,
         gates,
         late: createLateGates({ store, gates, report }),
-        linters: createLinterRunner({
-          root,
-          enabled: async () => {
-            try {
-              return enabledConnectorIds(await readConfig());
-            } catch (err: unknown) {
-              note('warn', `linters off: .paw/config.json did not read: ${String(err)}`);
-              return [];
-            }
-          },
-          onLate: (findings) => {
-            void store.raise(findings.map(lintViolation), null).catch((err: unknown) => {
-              note('error', `late linter findings not recorded: ${String(err)}`);
-            });
-          },
-          report: (reason) => note('warn', reason),
-        }),
         isIgnored: createNodePawIgnore(root),
         escalates: async () => {
           try {
