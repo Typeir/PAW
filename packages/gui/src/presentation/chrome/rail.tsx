@@ -18,8 +18,6 @@ import {
   Boxes,
   KeyRound,
   LayoutDashboard,
-  Network,
-  Package,
   Plug,
   ScrollText,
   ShieldCheck,
@@ -93,16 +91,8 @@ export function Rail() {
         <li>
           <NavItem id='connectors' icon={Plug} label='Connectors' />
         </li>
-        <li>
-          <NavItem id='modules' icon={Package} label='Modules' />
-        </li>
       </Group>
       <Group label='Work'>
-        {chrome.tasks && (
-          <li>
-            <NavItem id='tasks' icon={Network} label='Tasks' />
-          </li>
-        )}
         <li>
           <NavItem id='swarm' icon={Workflow} label='Swarm' dot />
         </li>

@@ -10,9 +10,7 @@
  */
 
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -423,130 +421,6 @@ describe('cli sync (e2e)', () => {
   }, 60000);
 });
 
-describe('cli modules install (e2e)', () => {
-  /** Local git repo standing in for the paw-agile remote, shipping one skill on `main`. */
-  const moduleSource = (): string => {
-    const dir = mkdtempSync(join(tmpdir(), 'paw-module-src-'));
-    git(dir, 'init', '-q', '-b', 'main');
-    writeFileSync(join(dir, 'package.json'), '{"name":"@paw/agile"}', 'utf8');
-    mkdirSync(join(dir, 'skills', 'paw-tasks'), { recursive: true });
-    writeFileSync(join(dir, 'skills', 'paw-tasks', 'SKILL.md'), '---\nname: paw-tasks\n---\nread tasks\n', 'utf8');
-    git(dir, 'add', '-A');
-    git(dir, 'commit', '-q', '-m', 'module');
-    return dir;
-  };
-
-  /** Consumer repository: a git repo holding a PAW config. */
-  const consumer = (): string => {
-    const root = repoWithConfig({});
-    git(root, 'init', '-q');
-    return root;
-  };
-
-  it('places the module skill in .claude/skills, keeps it out of git, and removes it on uninstall', async () => {
-    const src = moduleSource();
-    const root = consumer();
-    const skill = join(root, '.claude', 'skills', 'paw-tasks');
-
-    const installed = await runCli('modules', 'install', 'paw-agile', `--from=${src}`, `--root=${root}`);
-    expect(installed.code).toBe(0);
-    expect(installed.stdout).toContain('modules: skill paw-tasks → .claude/skills/paw-tasks');
-    expect(readFileSync(join(skill, 'SKILL.md'), 'utf8')).toContain('read tasks');
-    expect(readFileSync(join(skill, '.paw-module'), 'utf8').trim()).toBe('paw-agile');
-    expect(readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8')).toContain('/.claude/skills/paw-tasks/');
-    expect(git(root, 'status', '--porcelain')).not.toContain('.claude');
-
-    const removed = await runCli('modules', 'uninstall', 'paw-agile', `--root=${root}`);
-    expect(removed.code).toBe(0);
-    expect(removed.stdout).toContain('modules: removed skill .claude/skills/paw-tasks');
-    expect(existsSync(skill)).toBe(false);
-    expect(readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8')).not.toContain('/.claude/skills/paw-tasks/');
-  }, 60000);
-
-  it('leaves a skill folder PAW did not place untouched, and says why', async () => {
-    const src = moduleSource();
-    const root = consumer();
-    const skill = join(root, '.claude', 'skills', 'paw-tasks');
-    mkdirSync(skill, { recursive: true });
-    writeFileSync(join(skill, 'SKILL.md'), 'mine', 'utf8');
-
-    const installed = await runCli('modules', 'install', 'paw-agile', `--from=${src}`, `--root=${root}`);
-    expect(installed.code).toBe(0);
-    expect(installed.stdout).toContain(
-      'modules: skill paw-tasks not placed — .claude/skills/paw-tasks already exists and PAW did not place it',
-    );
-    expect(readFileSync(join(skill, 'SKILL.md'), 'utf8')).toBe('mine');
-  }, 60000);
-});
-
-describe('cli tasks sync (e2e)', () => {
-  const PACKAGES = join(PKG, '..');
-
-  /**
-   * Serve one work package collection page on loopback until closed.
-   *
-   * @param body - Collection JSON.
-   */
-  const serve = (body: unknown): Promise<{ origin: string; close: () => void }> =>
-    new Promise((resolve) => {
-      const server = createServer((_req, res) => {
-        res.writeHead(200, { 'content-type': 'application/hal+json' });
-        res.end(JSON.stringify(body));
-      });
-      server.listen(0, '127.0.0.1', () => {
-        const { port } = server.address() as AddressInfo;
-        resolve({ origin: `http://127.0.0.1:${port}`, close: () => server.close() });
-      });
-    });
-
-  it('says how to enable a backend when none is, exit 1', async () => {
-    const root = repoWithConfig({ modules: ['paw-agile'] });
-    const { stdout, code } = await runCli('tasks', 'sync', `--root=${root}`);
-    expect(code).toBe(1);
-    expect(stdout).toContain('tasks sync: no backend connector is enabled');
-  });
-
-  it('pulls through the installed module into .paw/tasks.json, which paw tasks then renders', async () => {
-    const root = repoWithConfig({ modules: ['paw-agile', 'paw-openproject'], connectors: ['openproject'] });
-    mkdirSync(join(root, '.paw', 'modules'), { recursive: true });
-    symlinkSync(join(PACKAGES, 'agile'), join(root, '.paw', 'modules', 'paw-agile'), 'junction');
-    symlinkSync(join(PACKAGES, 'openproject'), join(root, '.paw', 'modules', 'paw-openproject'), 'junction');
-    const element = (id: number, subject: string, parent: number | null, storyPoints: number | null) => ({
-      id,
-      subject,
-      updatedAt: '2026-10-28T15:00:00.000Z',
-      storyPoints,
-      _links: { parent: { href: parent === null ? null : `/api/v3/work_packages/${parent}` } },
-    });
-    const server = await serve({
-      total: 2,
-      _embedded: { elements: [element(1, 'Checkout epic', null, null), element(2, 'Pay with card', 1, 5)] },
-    });
-    try {
-      writeFileSync(
-        join(root, '.paw', 'openproject.backend.env'),
-        `BASE_URL=${server.origin}\nKEY=test-key\nPROJECT=demo\n`,
-        'utf8',
-      );
-      const synced = await runCli('tasks', 'sync', `--root=${root}`);
-      expect(synced.stdout).toContain('tasks sync: openproject full, 2 pulled, 0 removed');
-      expect(synced.code).toBe(0);
-      expect(JSON.parse(readFileSync(join(root, '.paw', 'openproject.sync.json'), 'utf8'))).toMatchObject({
-        cursor: '2026-10-28T15:00:00.000Z',
-      });
-      const listed = await runCli('tasks', `--root=${root}`);
-      expect(listed.code).toBe(0);
-      expect(listed.stdout).toContain('tasks: 2 in the graph');
-      expect(listed.stdout).toMatch(/backend openproject · synced \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · full · 2 pulled, 0 removed/);
-      const detail = await runCli('tasks', 'op-2', `--root=${root}`);
-      expect(detail.stdout).toContain(`  link      ${server.origin}/work_packages/2`);
-      expect(listed.stdout).toMatch(/op-1 {2}Checkout epic {2}↑ — {2}↓ op-2 {2}5/);
-    } finally {
-      server.close();
-    }
-  }, 60000);
-});
-
 /**
  * Gate module reporting every `.ts` file that contains BADCODE.
  */
@@ -627,14 +501,14 @@ describe('cli init (e2e)', () => {
     writeFileSync(join(root, '.paw', 'gates', 'no-bad.gate.mjs'), NO_BAD, 'utf8');
     writeFileSync(join(root, '.paw', 'daemon.token'), 'secret', 'utf8');
     writeFileSync(join(root, '.paw', 'paw.sqlite'), '', 'utf8');
-    writeFileSync(join(root, '.paw', 'openproject.backend.env'), 'KEY=secret\n', 'utf8');
+    writeFileSync(join(root, '.paw', 'demo.provider.env'), 'KEY=secret\n', 'utf8');
     mkdirSync(join(root, 'src'));
     writeFileSync(join(root, 'src', 'ok.ts'), 'export const ok = 1;\n', 'utf8');
     git(root, 'add', '-A');
     const staged = git(root, 'diff', '--cached', '--name-only');
     expect(staged).toContain('.paw/config.json');
     expect(staged).toContain('.paw/.gitignore');
-    expect(staged).not.toMatch(/daemon\.token|paw\.sqlite|backend\.env/);
+    expect(staged).not.toMatch(/daemon\.token|paw\.sqlite|provider\.env/);
 
     const env = envWithPawShim();
     expect(() => gitWith(env, root, 'commit', '-q', '-m', 'clean')).not.toThrow();

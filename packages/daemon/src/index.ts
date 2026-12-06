@@ -67,7 +67,6 @@ export type { EnforcementControlSeams } from './application/enforcementControl.j
 export { configControl } from './application/configControl.js';
 export { plansControl } from './application/plansControl.js';
 export type { PlansControlSeams } from './application/plansControl.js';
-export { tasksControl } from './application/tasksControl.js';
 export {
   consoleEndpointPath,
   consoleEndpointsIn,
@@ -140,7 +139,7 @@ export type { IdentityIo, IdentityIssuer, ServerIdentity } from './infrastructur
 export { identityPaths, pawHome } from './domain/pawHome.js';
 export type { HomeEnv, IdentityPaths } from './domain/pawHome.js';
 
-export { createNodeModuleResolver, createNodeRecentRoutes } from '@paw/adapters';
+export { createNodeRecentRoutes } from '@paw/adapters';
 
 export { nodeIdentityIo, nodeServerIdentity } from './infrastructure/nodeIdentity.js';
 

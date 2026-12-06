@@ -30,7 +30,6 @@ import {
   dispatchSwarm,
   memberCount,
   planKey,
-  resolveModules,
   runDoctor,
   type ConfigDocumentPort,
   type HealthReport,
@@ -45,14 +44,10 @@ import {
   createNodeConfigDocument,
   createNodeFileReader,
   createNodeGateRunner,
-  createNodeModuleResolver,
-  openRepoWorkModel,
-  readRepoTasks,
-  syncRepoBackends,
 } from '@paw/adapters';
 import { rpcCall, socketPath, tokenPath } from '@paw/daemon';
 import {
-  menuFor,
+  MENU,
   configEditFor,
   configLines,
   connectorLines,
@@ -60,11 +55,8 @@ import {
   doctorLines,
   gatesLines,
   herdLines,
-  moduleLines,
   planLines,
   refusalLines,
-  syncLines,
-  taskLines,
   type ActionId,
   type ConfigPick,
   type ConfigSnapshot,
@@ -339,30 +331,6 @@ async function runAction(
   if (id === 'connectors') {
     return connectorLines(connectorRoster(await createNodeConfigDocument(root).read()));
   }
-  if (id === 'modules') {
-    const config = await createNodeConfigDocument(root).read();
-    return moduleLines(await resolveModules(config, createNodeModuleResolver(root)));
-  }
-  if (id === 'tasks') {
-    return taskLines(await readRepoTasks(root));
-  }
-  if (id === 'sync') {
-    let full = false;
-    if (interactive) {
-      const picked = await select({
-        message: 'sync how?',
-        options: [
-          { value: 'delta', label: 'delta', hint: 'cli: paw tasks sync' },
-          { value: 'full', label: 'full sweep', hint: 'cli: paw tasks sync --full' },
-        ] as const,
-      });
-      if (isCancel(picked)) {
-        return [];
-      }
-      full = picked === 'full';
-    }
-    return syncLines(await syncRepoBackends(root, full, fetch, () => new Date().toISOString()));
-  }
   return configAction(createNodeConfigDocument(root), interactive);
 }
 
@@ -561,12 +529,10 @@ async function main(): Promise<void> {
     );
   }
   const data = await loadData(configPath, planPath);
-  const opened = await openRepoWorkModel(cwd);
-  const menu = menuFor(opened.enabled && opened.installed);
   if (process.stdin.isTTY) {
-    await runInteractive(data, cwd, planPath, menu);
+    await runInteractive(data, cwd, planPath, MENU);
   } else {
-    await runBatch(data, cwd, menu);
+    await runBatch(data, cwd, MENU);
   }
 }
 

@@ -14,7 +14,6 @@
 
 import {
   clearBinding,
-  freshnessText,
   memberCount,
   planKey,
   removeModel,
@@ -27,12 +26,9 @@ import {
   type Violation,
 } from '@paw/core';
 import type {
-  BackendSyncReport,
   ConnectorRosterRow,
   DoctorReport,
   HealthReport,
-  ModuleStatus,
-  RepoTaskView,
 } from '@paw/core';
 
 const GATE_FINDING_CAP = 8;
@@ -115,9 +111,6 @@ export type ActionId =
   | 'daemon'
   | 'config'
   | 'connectors'
-  | 'modules'
-  | 'tasks'
-  | 'sync'
   | 'quit';
 
 /**
@@ -179,40 +172,11 @@ export const MENU: readonly MenuEntry[] = [
   {
     id: 'connectors',
     label: 'connectors',
-    hint: 'which connectors are on — host bridges, linters, and backends',
+    hint: 'which connectors are on — host bridges and linters',
     cli: 'paw connectors',
-  },
-  {
-    id: 'modules',
-    label: 'modules',
-    hint: 'which federated modules are on, and which connectors need them',
-    cli: 'paw modules',
-  },
-  {
-    id: 'tasks',
-    label: 'tasks',
-    hint: 'the work graph this repository describes, with each backend’s last sync',
-    cli: 'paw tasks',
-  },
-  {
-    id: 'sync',
-    label: 'sync',
-    hint: 'pull every enabled backend connector into .paw/tasks.json',
-    cli: 'paw tasks sync',
   },
   { id: 'quit', label: 'quit', hint: 'leave', cli: null },
 ];
-
-/**
- * The menu for one repository. `tasks` and `sync` are offered only where the
- * repository has a work model to show.
- *
- * @param {boolean} hasTasks - Whether the paw-agile module is enabled and installed here.
- * @returns {MenuEntry[]} Entries, menu order.
- */
-export function menuFor(hasTasks: boolean): MenuEntry[] {
-  return MENU.filter((entry) => hasTasks || (entry.id !== 'tasks' && entry.id !== 'sync'));
-}
 
 /**
  * Render the connector catalogue with each entry's enabled state.
@@ -226,95 +190,9 @@ export function connectorLines(roster: readonly ConnectorRosterRow[]): string[] 
     '',
     ...roster.map(
       (row) =>
-        `  ${row.enabled ? '✓' : '·'} ${row.id} (${row.kind}) — ${row.description}${
-          row.requires.length === 0 ? '' : ` [needs ${row.requires.join(', ')}]`
-        }`,
+        `  ${row.enabled ? '✓' : '·'} ${row.id} (${row.kind}) — ${row.description}`,
     ),
   ];
-}
-
-/**
- * Render the module catalogue with each entry's enabled state, whether its
- * package resolves, and the connectors it carries.
- *
- * @param {readonly ModuleStatus[]} roster - Catalogue with enabled and resolved state.
- * @returns {string[]} Panel lines.
- */
-export function moduleLines(roster: readonly ModuleStatus[]): string[] {
-  return [
-    `${roster.filter((row) => row.enabled).length} of ${roster.length} enabled`,
-    '',
-    ...roster.flatMap((row) => [
-      `  ${row.enabled ? '✓' : '·'} ${row.id} — ${row.resolved ? 'installed' : 'not installed'}`,
-      `      ${row.description}`,
-      `      connectors: ${row.requiredBy.length === 0 ? 'none' : row.requiredBy.join(', ')}`,
-    ]),
-  ];
-}
-
-/**
- * Render the work graph, one line per task, indented by depth and ending in its
- * tracker link when it has one, under one freshness line per enabled backend. A
- * module that is not enabled prints the verb that enables it and no rows.
- *
- * @param {RepoTaskView} panel - Module state, rows, backends, and refusals.
- * @returns {string[]} Panel lines.
- */
-export function taskLines(panel: RepoTaskView): string[] {
-  if (!panel.enabled) {
-    return ['the paw-agile module is not enabled', '', 'cli: paw modules enable paw-agile'];
-  }
-  const edges = (ids: readonly string[]): string => (ids.length === 0 ? '—' : ids.join(', '));
-  const lines = [
-    `${panel.rows.length} tasks`,
-    ...panel.backends.map((backend) => `  ${backend.connector} · ${freshnessText(backend)}`),
-    '',
-    ...panel.rows.map(
-      (row) =>
-        `${'  '.repeat(row.depth + 1)}${row.id}${row.orphan ? ' (orphan)' : ''} — ${row.title}` +
-        `  ↑ ${edges(row.parents)}  ↓ ${edges(row.children)}  ${row.rollup}` +
-        (row.link === null ? '' : `  ↗ ${row.link}`),
-    ),
-  ];
-  if (panel.loops.length > 0) {
-    lines.push(
-      '',
-      `loops: ${panel.loops.length} declared, not walked`,
-      ...panel.loops.map((edge) => `  ${edge.parent} → ${edge.child}`),
-    );
-  }
-  if (panel.dangling.length > 0) {
-    lines.push(
-      '',
-      `dangling: ${panel.dangling.length} naming an absent task`,
-      ...panel.dangling.map((edge) => `  ${edge.parent} → ${edge.child}`),
-    );
-  }
-  if (panel.refusals.length === 0) {
-    return lines;
-  }
-  return [...lines, '', `refused: ${panel.refusals.length}`, ...panel.refusals.map((w) => `  ${w}`)];
-}
-
-/**
- * Render one sync round: counts and skipped elements per synced backend, the
- * reason per refusal, and the verbs that enable a backend when none is.
- *
- * @param {readonly BackendSyncReport[]} reports - Reports, catalogue order.
- * @returns {string[]} Panel lines.
- */
-export function syncLines(reports: readonly BackendSyncReport[]): string[] {
-  if (reports.length === 0) {
-    return ['no backend connector is enabled', '', 'cli: paw connectors', 'cli: paw connectors enable <id>'];
-  }
-  return reports.flatMap((report) =>
-    report.ok
-      ? [
-          `${report.connector} · ${report.mode}, ${report.pulled} pulled, ${report.removed} removed`,
-          ...report.refusals.map((reason) => `  skipped: ${reason}`),
-        ]
-      : [`${report.connector} · refused: ${report.reason}`],
-  );
 }
 
 /**

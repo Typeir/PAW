@@ -111,8 +111,7 @@ Coverage is enforced by the test runner; the other two by review.
 
 1. **TDD, 100% coverage** on all four axes (statements, branches, functions, lines) in every package.
    Process/socket/DOM/OS I/O lives in an excluded shell, proven by E2E or integration tests. Prefer
-   code with no untestable branch over an exclusion — e.g. a required `requires: []` field rather
-   than an optional one needing `?? []` at every call site.
+   code with no untestable branch over an exclusion.
 2. **`packages/core` is pure.** See above.
 3. **Fail loud.** No silent catches. A refusal is data: return `{ ok: false, reason }` and let the
    caller surface the reason.
@@ -179,9 +178,8 @@ Green tests are the floor. A change is done when the real path it touches has ru
 repository. Do not report "unverified" for anything a scratch repository can show.
 
 - **Scratch repository.** Create it under the OS temp directory, or your host's scratchpad:
-  `git init`, a `.paw/config.json`, and the fixtures the change needs — a gate in `.paw/gates/`, a
-  `.paw/tasks.json`, a module from `paw modules install <id> --from <local git repo>`. Delete it
-  when done.
+  `git init`, a `.paw/config.json`, and the fixtures the change needs — a gate in `.paw/gates/`.
+  Delete it when done.
 - **Hooks.** Pipe a complete host payload into `paw hook --<host> <event>` **from bash**. Include
   the event-name field (`hook_event_name` for Claude Code, `hookEventName` for Copilot); without
   it the connector places nothing and the call allows. Windows PowerShell 5.1 corrupts JSON piped
@@ -189,10 +187,10 @@ repository. Do not report "unverified" for anything a scratch repository can sho
 - **pawd.** `paw hook` starts pawd for the repository it runs in; `paw daemon stop` from that
   repository stops it. Autostart re-runs `process.argv[1]` with `__pawd`, so a script that calls
   `ensurePawd` spawns itself, not pawd — start pawd with one `paw hook` call first.
-- **Agent behaviour.** To prove an agent sees and uses something — a skill a module places, the
-  context a hook injects — run a headless agent session in the scratch repository, restrict its
+- **Agent behaviour.** To prove an agent sees and uses something — the context a hook injects —
+  run a headless agent session in the scratch repository, restrict its
   tools to the command under test, and read its tool calls. Claude Code:
-  `claude -p "<task>" --allowedTools "Bash(paw tasks:*)" --output-format stream-json --verbose`.
+  `claude -p "<task>" --allowedTools "Bash(paw gates:*)" --output-format stream-json --verbose`.
   It spends tokens: keep the prompt small and `--max-turns` low.
 - **Live model path, no tokens.** `PAW_SDK_LIVE=1 npx vitest run test/model/sdkModel.integration.test.ts`
   in `packages/daemon` runs the real Copilot runtime against a stub model, herd hooks included.
@@ -201,11 +199,6 @@ repository. Do not report "unverified" for anything a scratch repository can sho
   built-in reaches the network outside it. Run it before changing the `@github/copilot-sdk` pin;
   a built-in the sweep has not probed fails the run until it gets sweep arguments or a denial in
   `copilotTools.ts`. Shared stubs live in `test/support/`.
-- **Backend against a real tracker.** `npm run test:live` in `packages/openproject` runs the module
-  against OpenProject from `test/live/compose.yaml` (Docker; `127.0.0.1:18081`; first boot about
-  four minutes; the container is left running). Each run seeds and deletes its own projects. No
-  other gate runs it. For the CLI path, `paw tasks sync` in a scratch repository whose
-  `.paw/openproject.backend.env` points at that instance.
 - **Console.** `--capture` renders a fixed 1280×800 window; an element below the fold does not
   show. Prove those by the jsdom tests and the regression snapshot, and say so.
 
@@ -218,6 +211,11 @@ repository. Do not report "unverified" for anything a scratch repository can sho
   Compiled hooks stay while `.github/hooks/hooks.json` still runs them.
 - `.paw/healthCheckTypes.ts` holds the gate types a consumer's gates import. It belongs to the
   consumer and is tracked there: `.paw/.gitignore` must not list it and the prune must not remove it.
+- PAW has no work-tracker backends and no modules. `paw doctor` reports each id in `connectors`
+  that the catalogue does not hold, and a `modules` key; it exits 1 and changes nothing.
+  `paw connectors disable <id>` removes such an id. `.paw/tasks.json`, `.paw/openproject.*`,
+  `.paw/modules/`, and skills a module copied into `.claude/skills/` are the consumer's files: PAW
+  does not delete them.
 
 ## Ignoring files and findings
 
@@ -285,7 +283,7 @@ The end of a turn never does. `Stop` and `agentStop` are no PAW events, so they 
 ## Conventions
 
 - Refusal messages name the offending thing and the verb that fixes it:
-  `connector "taiga" requires module paw-agile; enable it with paw modules enable paw-agile`.
+  `unknown connector "taiga"; remove it with paw connectors disable taiga`.
 - Config edits are pure transforms over `ConfigDocument` returning `ConfigEdit`; the caller writes.
 - The TUI prints each action's CLI twin (`cli: paw gates`) — the menu teaches the verbs.
 - Architecture calls are the operator's. Recommend with evidence, and prove a claim by running the
@@ -311,26 +309,3 @@ After each finished, verified task, commit it and push the branch — one checkp
 push at the end. Stage only the task's own files: another session may have uncommitted work in the
 same tree. Never force-push; a rejected push stops the work and gets reported. Never run destructive
 local git operations.
-
-## In flight — not canon
-
-`packages/agile`, `packages/openproject`, and the **modules** layer (a federated dependency that
-backend connectors require) are new and under operator-directed development. They work and are
-covered, but their contracts still move: do not treat `ModuleResolverPort`, `WorkModelPort`,
-`BackendModulePort`, `BACKEND_SYNC`, or the `paw-agile` task graph as stable API,
-and do not read `docs/15-connectors-and-the-local-clone.md` as shipped behaviour — it is an operator
-draft that predates the module layer.
-
-- `packages/agile` is the source of `github.com/Typeir/paw-agile`. Publish a change with
-  `git subtree push --prefix=packages/agile https://github.com/Typeir/paw-agile.git main`; never
-  edit that repository directly.
-- `packages/openproject` is the first backend module and is the source of
-  `github.com/Typeir/paw-openproject`, which is not published yet; publishing it needs the operator.
-  It owns `op-<id>` tasks in `.paw/tasks.json`; its sidecar `.paw/openproject.sync.json` holds the
-  delta cursor.
-- A module's `skills/<name>/` folders are agent skills. `paw modules install` copies them into the
-  consuming repository's `.claude/skills/` and keeps them out of its git history.
-- Backend adapters (Rally, Taiga) are written from public documentation only. Never commit a
-  vendor's private specification, a tenant's schema or custom field names, or payloads captured from
-  a real workspace. Tenant mapping and credentials live in the consuming repository's `.paw/`
-  configuration; test fixtures are hand-written.

@@ -4,8 +4,8 @@
  * @fileoverview Cover the baked-in catalogue, enabled-state resolution over a
  * config document (unknown and non-string entries dropped), the roster rows,
  * and the enable/disable config edits: unknown ids refused, enabling
- * idempotent, disabling absent ids a no-op. A backend connector is refused
- * until the module it requires is enabled.
+ * idempotent, disabling absent ids a no-op, and the declared ids the
+ * catalogue does not hold.
  *
  * @module @paw/core/test/domain/connectors
  */
@@ -16,35 +16,20 @@ import {
   connectorRoster,
   enabledConnectorIds,
   knownConnector,
+  unknownConnectorIds,
 } from '../../src/domain/connectors.js';
 import { disableConnector, enableConnector } from '../../src/application/configBinding.js';
 
 describe('the vendor catalogue', () => {
-  it('ships two hosts, two linters, and three backends', () => {
+  it('ships two hosts and two linters', () => {
     expect(VENDOR_CONNECTORS.map((c) => [c.id, c.kind])).toEqual([
       ['copilot-hooks', 'host'],
       ['claude-hooks', 'host'],
       ['tsc', 'linter'],
       ['eslint', 'linter'],
-      ['taiga', 'backend'],
-      ['rally', 'backend'],
-      ['openproject', 'backend'],
     ]);
     expect(knownConnector('tsc')).toBe(true);
     expect(knownConnector('jenkins')).toBe(false);
-  });
-
-  it('routes every backend through paw-agile, openproject also through its own module, nothing else through a module', () => {
-    const required = Object.fromEntries(VENDOR_CONNECTORS.map((c) => [c.id, c.requires]));
-    expect(required).toEqual({
-      'copilot-hooks': [],
-      'claude-hooks': [],
-      tsc: [],
-      eslint: [],
-      taiga: ['paw-agile'],
-      rally: ['paw-agile'],
-      openproject: ['paw-agile', 'paw-openproject'],
-    });
   });
 });
 
@@ -65,6 +50,22 @@ describe('enabledConnectorIds', () => {
       'tsc',
     ]);
     expect(enabledConnectorIds({ connector: 'jenkins' })).toEqual([]);
+  });
+});
+
+describe('unknownConnectorIds', () => {
+  it('returns declared ids the catalogue does not hold, in declaration order, each once', () => {
+    expect(unknownConnectorIds({ connectors: ['taiga', 'tsc', 'jenkins', 'taiga', 7] })).toEqual([
+      'taiga',
+      'jenkins',
+    ]);
+  });
+
+  it('returns nothing for known ids, a missing array, and the legacy singular field', () => {
+    expect(unknownConnectorIds({ connectors: ['tsc', 'claude-hooks'] })).toEqual([]);
+    expect(unknownConnectorIds({})).toEqual([]);
+    expect(unknownConnectorIds({ connectors: 'taiga' })).toEqual([]);
+    expect(unknownConnectorIds({ connector: 'taiga' })).toEqual([]);
   });
 });
 
@@ -94,28 +95,9 @@ describe('enableConnector / disableConnector', () => {
     expect(disableConnector({}, 'tsc')).toMatchObject({ ok: true, config: { connectors: [] } });
   });
 
-  it('refuses a backend until its module is enabled, naming the module and the verb', () => {
-    const refused = enableConnector({}, 'taiga');
-    expect(refused.ok).toBe(false);
-    expect(refused.ok === false && refused.reason).toBe(
-      'connector "taiga" requires module paw-agile; enable it with paw modules enable paw-agile',
-    );
-
-    const allowed = enableConnector({ modules: ['paw-agile'] }, 'taiga');
-    expect(allowed).toMatchObject({ ok: true, config: { connectors: ['taiga'] } });
-  });
-
-  it('names one enable verb per missing module, since paw modules enable takes one id', () => {
-    expect(enableConnector({}, 'openproject')).toEqual({
-      ok: false,
-      reason:
-        'connector "openproject" requires modules paw-agile, paw-openproject; enable them with paw modules enable paw-agile, then paw modules enable paw-openproject',
-    });
-    expect(enableConnector({ modules: ['paw-agile'] }, 'openproject')).toEqual({
-      ok: false,
-      reason:
-        'connector "openproject" requires module paw-openproject; enable it with paw modules enable paw-openproject',
-    });
+  it('removes an id the catalogue does not hold when it is disabled', () => {
+    const off = disableConnector({ connectors: ['tsc', 'taiga'] }, 'taiga');
+    expect(off).toMatchObject({ ok: true, config: { connectors: ['tsc'] } });
   });
 
   it('clears the legacy field too, so a disabled host bridge stays disabled', () => {

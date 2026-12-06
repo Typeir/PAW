@@ -14,10 +14,7 @@ import {
   CONFIG_ROLES_URL,
   CONFIG_URL,
   CONNECTORS_URL,
-  MODULES_URL,
   PROVIDERS_URL,
-  TASKS_SYNC_URL,
-  TASKS_URL,
   createConfigClient,
 } from '../../../src/infrastructure/configClient.js';
 import type { FetchLike, ResponseLike } from '../../../src/infrastructure/snapshotSource.js';
@@ -126,54 +123,9 @@ describe('createConfigClient', () => {
     });
   });
 
-  describe('modules', () => {
-    it('reads the module roster', async () => {
-      const roster = [{ id: 'paw-agile', enabled: true, resolved: true, requiredBy: ['taiga'] }];
-      const fetchFn = respond({ ok: true, json: async () => roster });
-      await expect(createConfigClient(fetchFn).modules()).resolves.toEqual(roster);
-      expect(fetchFn).toHaveBeenCalledWith(MODULES_URL);
-    });
-
-    it('throws when the read fails', async () => {
-      await expect(
-        createConfigClient(respond({ ok: false, status: 404 })).modules(),
-      ).rejects.toThrow('responded 404');
-    });
-
-    it('PUTs the id to enable and DELETEs it in the query to disable', async () => {
-      const on = respond({ ok: true });
-      await createConfigClient(on).setModule('paw-agile', true);
-      expect(on).toHaveBeenCalledWith(MODULES_URL, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: 'paw-agile' }),
-      });
-
-      const off = respond({ ok: true });
-      await createConfigClient(off).setModule('paw-agile', false);
-      expect(off).toHaveBeenCalledWith(`${MODULES_URL}?id=paw-agile`, {
-        method: 'DELETE',
-        headers: { 'content-type': 'application/json' },
-      });
-    });
-
-    it('surfaces the daemon reason when a toggle is refused', async () => {
-      const res = await createConfigClient(
-        respond({
-          ok: false,
-          json: async () => ({ ok: false, reason: 'module "paw-agile" is required by enabled connectors: taiga' }),
-        }),
-      ).setModule('paw-agile', false);
-      expect(res).toEqual({
-        ok: false,
-        reason: 'module "paw-agile" is required by enabled connectors: taiga',
-      });
-    });
-  });
-
   describe('connectors', () => {
     it('reads the connector roster', async () => {
-      const roster = [{ id: 'tsc', kind: 'linter', enabled: true, requires: [] }];
+      const roster = [{ id: 'tsc', kind: 'linter', enabled: true }];
       const fetchFn = respond({ ok: true, json: async () => roster });
       await expect(createConfigClient(fetchFn).connectors()).resolves.toEqual(roster);
       expect(fetchFn).toHaveBeenCalledWith(CONNECTORS_URL);
@@ -187,58 +139,18 @@ describe('createConfigClient', () => {
 
     it('PUTs the id to enable and DELETEs it in the query to disable', async () => {
       const on = respond({ ok: true });
-      await createConfigClient(on).setConnector('taiga', true);
+      await createConfigClient(on).setConnector('eslint', true);
       expect(on).toHaveBeenCalledWith(CONNECTORS_URL, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: 'taiga' }),
+        body: JSON.stringify({ id: 'eslint' }),
       });
 
       const off = respond({ ok: true });
-      await createConfigClient(off).setConnector('taiga', false);
-      expect(off).toHaveBeenCalledWith(`${CONNECTORS_URL}?id=taiga`, {
+      await createConfigClient(off).setConnector('eslint', false);
+      expect(off).toHaveBeenCalledWith(`${CONNECTORS_URL}?id=eslint`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
-      });
-    });
-  });
-
-  describe('tasks', () => {
-    it('reads the graph rows and refusals', async () => {
-      const view = { rows: [{ id: 'a', depth: 0 }], refusals: ['cannot link'] };
-      const fetchFn = respond({ ok: true, json: async () => view });
-      await expect(createConfigClient(fetchFn).tasks()).resolves.toEqual(view);
-      expect(fetchFn).toHaveBeenCalledWith(TASKS_URL);
-    });
-
-    it('throws when the read fails', async () => {
-      await expect(
-        createConfigClient(respond({ ok: false, status: 404 })).tasks(),
-      ).rejects.toThrow('responded 404');
-    });
-  });
-
-  describe('syncTasks', () => {
-    it('POSTs the sweep flag and returns the reports', async () => {
-      const reports = [{ connector: 'openproject', ok: true, mode: 'full', pulled: 2, removed: 0, refusals: [] }];
-      const fetchFn = respond({ ok: true, json: async () => ({ ok: true, reports }) });
-      await expect(createConfigClient(fetchFn).syncTasks(true)).resolves.toEqual({ ok: true, reports });
-      expect(fetchFn).toHaveBeenCalledWith(TASKS_SYNC_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ full: true }),
-      });
-    });
-
-    it('returns the daemon refusal, read as a write refusal is', async () => {
-      const busy = respond({
-        ok: false,
-        status: 409,
-        json: async () => ({ ok: false, reason: 'a sync is already running; wait for it to finish' }),
-      });
-      await expect(createConfigClient(busy).syncTasks(false)).resolves.toEqual({
-        ok: false,
-        reason: 'a sync is already running; wait for it to finish',
       });
     });
   });

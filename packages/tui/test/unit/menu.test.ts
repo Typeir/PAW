@@ -24,12 +24,8 @@ import {
   doctorLines,
   gatesLines,
   herdLines,
-  menuFor,
-  moduleLines,
   planLines,
   refusalLines,
-  syncLines,
-  taskLines,
 } from '../../src/domain/menu.js';
 
 const PLAN: SwarmPlan<{ files: string[] }> = {
@@ -85,155 +81,20 @@ describe('MENU', () => {
       'daemon',
       'config',
       'connectors',
-      'modules',
-      'tasks',
-      'sync',
       'quit',
     ]);
   });
 });
 
-describe('menuFor', () => {
-  it('offers tasks and sync only where the repository has a work model', () => {
-    expect(menuFor(true).map((entry) => entry.id)).toEqual(expect.arrayContaining(['tasks', 'sync']));
-    expect(menuFor(false).map((entry) => entry.id)).not.toContain('tasks');
-    expect(menuFor(false).map((entry) => entry.id)).not.toContain('sync');
-    expect(menuFor(false)).toHaveLength(MENU.length - 2);
-  });
-
-  it('teaches paw tasks sync for the sync action', () => {
-    expect(MENU.find((entry) => entry.id === 'sync')?.cli).toBe('paw tasks sync');
-  });
-});
-
 describe('connectorLines', () => {
-  it('marks each entry and names the module a backend needs', () => {
+  it('marks each entry with its enabled state', () => {
     const lines = connectorLines([
-      { id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'type errors', enabled: true, requires: [] },
-      { id: 'taiga', kind: 'backend', title: 'Taiga', description: 'clones projects', enabled: false, requires: ['paw-agile'] },
+      { id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'type errors', enabled: true },
+      { id: 'claude-hooks', kind: 'host', title: 'Claude Code hooks', description: 'bridges hooks', enabled: false },
     ]);
     expect(lines[0]).toBe('1 of 2 enabled');
     expect(lines[2]).toBe('  ✓ tsc (linter) — type errors');
-    expect(lines[3]).toBe('  · taiga (backend) — clones projects [needs paw-agile]');
-  });
-});
-
-describe('moduleLines', () => {
-  it('reports enabled state, installed state, and the connectors carried', () => {
-    const lines = moduleLines([
-      {
-        id: 'paw-agile',
-        title: 'PAW Agile',
-        description: 'work model',
-        specifier: '@paw/agile',
-        repository: 'https://example.invalid/paw-agile.git',
-        ref: 'main',
-        enabled: true,
-        resolved: true,
-        detail: '/node_modules/@paw/agile',
-        requiredBy: ['taiga', 'rally'],
-      },
-      {
-        id: 'paw-billing',
-        title: 'PAW Billing',
-        description: 'invoices',
-        specifier: '@paw/billing',
-        repository: 'https://example.invalid/paw-billing.git',
-        ref: 'main',
-        enabled: false,
-        resolved: false,
-        detail: 'not installed',
-        requiredBy: [],
-      },
-    ]);
-    expect(lines[0]).toBe('1 of 2 enabled');
-    expect(lines[2]).toBe('  ✓ paw-agile — installed');
-    expect(lines[4]).toBe('      connectors: taiga, rally');
-    expect(lines[5]).toBe('  · paw-billing — not installed');
-    expect(lines[7]).toBe('      connectors: none');
-  });
-});
-
-describe('taskLines', () => {
-  const rows = [
-    { id: 'a', title: 'Checkout', parents: [], children: ['b'], depth: 0, rollup: 3, orphan: false, link: null },
-    { id: 'b', title: 'Card form', parents: ['a'], children: [], depth: 1, rollup: 1, orphan: false, link: 'https://tracker.test/wp/2' },
-  ];
-
-  it('names the verb that enables the module when it is off', () => {
-    const lines = taskLines({ enabled: false, rows: [], refusals: [], loops: [], dangling: [], backends: [] });
-    expect(lines[0]).toBe('the paw-agile module is not enabled');
-    expect(lines).toContain('cli: paw modules enable paw-agile');
-  });
-
-  it('indents by depth, names each task’s own edges, and ends a linked row with its tracker link', () => {
-    const lines = taskLines({ enabled: true, rows, refusals: [], loops: [], dangling: [], backends: [] });
-    expect(lines[0]).toBe('2 tasks');
-    expect(lines[2]).toBe('  a — Checkout  ↑ —  ↓ b  3');
-    expect(lines[3]).toBe('    b — Card form  ↑ a  ↓ —  1  ↗ https://tracker.test/wp/2');
-  });
-
-  it('prints one freshness line per enabled backend under the count', () => {
-    const lines = taskLines({
-      enabled: true,
-      rows,
-      refusals: [],
-      loops: [],
-      dangling: [],
-      backends: [{ connector: 'openproject', ready: true, reason: null, last: null }],
-    });
-    expect(lines.slice(0, 3)).toEqual(['2 tasks', '  openproject · never synced', '']);
-  });
-
-  it('appends the refused edges when there are any', () => {
-    const lines = taskLines({ enabled: true, rows, refusals: ['unknown task "ghost"'], loops: [], dangling: [], backends: [] });
-    expect(lines).toContain('refused: 1');
-    expect(lines).toContain('  unknown task "ghost"');
-  });
-
-  it('lists ring-closing edges apart from refusals', () => {
-    const lines = taskLines({ enabled: true, rows, refusals: [], loops: [{ parent: 'b', child: 'a' }], dangling: [], backends: [] });
-    expect(lines).toContain('loops: 1 declared, not walked');
-    expect(lines).toContain('  b → a');
-  });
-
-  it('lists edges naming an absent task and marks the orphaned row', () => {
-    const orphaned = [{ ...rows[0], orphan: true }];
-    const lines = taskLines({
-      enabled: true,
-      rows: orphaned,
-      refusals: [],
-      loops: [],
-      dangling: [{ parent: 'ghost', child: 'a' }],
-      backends: [],
-    });
-    expect(lines[2]).toBe('  a (orphan) — Checkout  ↑ —  ↓ b  3');
-    expect(lines).toContain('dangling: 1 naming an absent task');
-    expect(lines).toContain('  ghost → a');
-  });
-});
-
-describe('syncLines', () => {
-  it('names the verbs that enable a backend when none is', () => {
-    expect(syncLines([])).toEqual([
-      'no backend connector is enabled',
-      '',
-      'cli: paw connectors',
-      'cli: paw connectors enable <id>',
-    ]);
-  });
-
-  it('prints counts and skipped elements per sync, and the reason per refusal', () => {
-    expect(
-      syncLines([
-        { connector: 'openproject', ok: true, mode: 'full', pulled: 5, removed: 1, refusals: ['bad element'] },
-        { connector: 'rally', ok: false, reason: 'connector "rally" has no sync module in this build' },
-      ]),
-    ).toEqual([
-      'openproject · full, 5 pulled, 1 removed',
-      '  skipped: bad element',
-      'rally · refused: connector "rally" has no sync module in this build',
-    ]);
+    expect(lines[3]).toBe('  · claude-hooks (host) — bridges hooks');
   });
 });
 

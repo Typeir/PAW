@@ -4,8 +4,8 @@
  * @fileoverview Unified pre-flight check CLI, TUI, GUI render. Combine config
  * validation with role doctor into one report and one `ok` verdict: PAW ready
  * to run only when config resolve and no required role unbound or unsatisfied.
- * A binding to a role PAW does not declare is a config problem. Pure over its
- * inputs.
+ * A binding to a role PAW does not declare, a declared connector the catalogue
+ * does not hold, and a `modules` key are config problems. Pure over its inputs.
  *
  * @module @paw/core/application/doctor
  * @version 0.0.0
@@ -15,8 +15,10 @@
 
 import {
   validateConfig,
+  type ConfigDocument,
   type ConfigProblem,
 } from '../domain/config.js';
+import { unknownConnectorIds } from '../domain/connectors.js';
 import {
   doctorRoles,
   type RoleDoctorRow,
@@ -53,6 +55,33 @@ function strayBindings(registry: RoleRegistry): ConfigProblem[] {
 }
 
 /**
+ * One problem per declared connector the catalogue does not hold, and one for a
+ * `modules` key. A candidate that is not an object yields none.
+ *
+ * @param {unknown} config - Parsed config object.
+ * @returns {ConfigProblem[]} `connectors.<id>` problems naming the disable verb, then the `modules` problem.
+ */
+function leftoverEntries(config: unknown): ConfigProblem[] {
+  if (typeof config !== 'object' || config === null) {
+    return [];
+  }
+  const document = config as ConfigDocument;
+  const connectors = unknownConnectorIds(document).map((id) => ({
+    field: `connectors.${id}`,
+    message: `unknown connector "${id}"; remove it with paw connectors disable ${id}`,
+  }));
+  return 'modules' in document
+    ? [
+        ...connectors,
+        {
+          field: 'modules',
+          message: 'this PAW has no modules; delete the "modules" key from the config file',
+        },
+      ]
+    : connectors;
+}
+
+/**
  * Run unified doctor.
  *
  * @param {unknown} config - Parsed config object to validate.
@@ -65,7 +94,11 @@ export function runDoctor(
   registry: RoleRegistry,
   knownConnectors: readonly string[],
 ): DoctorReport {
-  const configProblems = [...validateConfig(config, knownConnectors), ...strayBindings(registry)];
+  const configProblems = [
+    ...validateConfig(config, knownConnectors),
+    ...leftoverEntries(config),
+    ...strayBindings(registry),
+  ];
   const roles = doctorRoles(registry);
   const ok = configProblems.length === 0 && roles.every((r) => !r.blocking);
   return { config: configProblems, roles, ok };

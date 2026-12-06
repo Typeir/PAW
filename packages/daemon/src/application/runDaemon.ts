@@ -26,7 +26,6 @@ import {
   buildRegistry,
   connectorRoster,
   countGateFiles,
-  resolveModules,
   runDoctor,
   type AttachState,
   type BudgetSummary,
@@ -118,7 +117,6 @@ export async function runDaemon(
   runtime: DaemonRuntime,
 ): Promise<DaemonHandle> {
   let root = options.root ?? '.';
-  const moduleResolver = options.moduleResolver;
   const log = createLogRing(() => runtime.now());
   log.seed(options.logSink?.load(LOG_CAPACITY) ?? []);
 
@@ -509,7 +507,6 @@ export async function runDaemon(
       socket,
       gates: enforcement.gates,
       keys: modelCount(config),
-      tasks: options.tasks === undefined ? false : (await options.tasks()).enabled,
       logs: log.entries(),
     });
   };
@@ -608,10 +605,6 @@ export async function runDaemon(
             roles: (config.roles as Record<string, string> | undefined) ?? {},
           }),
           connectors: () => connectorRoster(config),
-          ...(moduleResolver === undefined
-            ? {}
-            : { modules: () => resolveModules(config, moduleResolver) }),
-          ...(options.tasks === undefined ? {} : { tasks: options.tasks }),
           token,
           port: boundPort,
           scriptHashes,
