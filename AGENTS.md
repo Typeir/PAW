@@ -134,6 +134,7 @@ npx vitest run -u                                 # update snapshots (gui regres
 `npm test` does **not** check coverage — only `test:cov` does. Green tests are not a green gate.
 
 ```bash
+npm run typecheck                      # every package's typecheck, from the repository root
 npm run build:console                  # REQUIRED after any packages/gui change
 npm run demo                           # fixture config + plan
 paw ui --read-only                     # console that may not write config; every toggle refuses

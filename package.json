@@ -25,7 +25,7 @@
     "gates": "node bin/paw.mjs gates",
     "gates:changed": "node bin/paw.mjs gates",
     "gates:staged": "node bin/paw.mjs gates --staged",
-    "typecheck": "tsc --noEmit --project ../../.paw/tsconfig.json",
+    "typecheck": "node scripts/typecheck.mjs",
     "build:console": "npm --prefix packages/gui run build",
     "demo": "npm run build:console && node bin/paw.mjs ui packages/cli/test/fixtures/demo.swarm.mjs"
   },
