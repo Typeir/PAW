@@ -48,18 +48,20 @@ is out of scope. When a capability can go through more than one Copilot surface,
 
 `decidePreToolUse` ([packages/core/src/domain/enforcement.ts](packages/core/src/domain/enforcement.ts))
 is the most load-bearing function in the repo. It is pure — adapters resolve tool payloads,
-`.pawignore` matches, and the violation set before calling it. Its order is deliberate; do not
+`.pawignore` and `protectedPaths` matches, and the violation set before calling it. Its order is deliberate; do not
 reorder it:
 
 1. **Secrets first.** A tool touching `.env` is denied even when read-only. Credentials must never
    enter model context.
 2. Exempt (read-only) tools are otherwise always allowed.
-3. No unresolved violations → allow.
-4. Every targeted path `.pawignore`d → allow.
-5. **The fix path.** Touching a file that has a direct violation is always allowed — otherwise the
+3. **Protected paths.** A target that matches `protectedPaths` → deny, whatever the violations, the
+   ignores, and the fix path say.
+4. No unresolved violations → allow.
+5. Every targeted path `.pawignore`d → allow.
+6. **The fix path.** Touching a file that has a direct violation is always allowed — otherwise the
    agent could never repair what it broke.
-6. Only indirect-fix violations remain → allow **with a nudge** in `additionalContext`.
-7. Otherwise a direct violation exists elsewhere → deny, naming the files.
+7. Only indirect-fix violations remain → allow **with a nudge** in `additionalContext`.
+8. Otherwise a direct violation exists elsewhere → deny, naming the files.
 
 Two severity classes, and the difference is the whole ergonomic design:
 
@@ -212,17 +214,125 @@ for linters.
 - **`.pawignore`** at the repository root: one glob per line, `#` comments. A line that matches a
   directory covers everything below it, so `dir`, `dir/`, and `dir/*` all cover nested files. A name
   without an inner `/` matches at any depth; a pattern with one is anchored at the root. `!` is not
-  supported. `.paw`, `.git`, `node_modules`, `dist`, `coverage`, and `.next` are always skipped.
-- An ignored file reaches no linter and no gate except the secrets gate. Its recorded violations stop
-  blocking, unless the secrets gate still reports them.
-- **The secrets gate** is the gate with id `secrets`. `.pawignore` and the built-in skips do not apply
-  to it: it gets every given file that git does not ignore, tracked files in `.paw/` included. A file
-  that is tracked or staged is never git-ignored. Files in a submodule follow the submodule's rules.
-  Where git gives no answer, the built-in skips apply.
+  supported. `.paw`, `.git`, `node_modules`, `dist`, `coverage`, `.next`, and
+  `.claude/worktrees` are always skipped.
+- An ignored file reaches no linter and no gate except those with `everyFile`. Its recorded violations
+  stop blocking, unless such a gate still reports them.
+- **`everyFile: true`** on a gate: `.pawignore` and the built-in skips do not apply, neither to the files
+  it gets nor to its findings. It gets every given file that git does not ignore, tracked files in
+  `.paw/` included. A file that is tracked or staged is never git-ignored. Files in a submodule follow
+  the submodule's rules. Where git gives no answer, the built-in skips apply. The gate with id `secrets`
+  has it without declaring it and cannot turn it off.
 - **Directives** in a block, MDX, or HTML comment: `paw:gate:{id}[:{rule}] ignore` for the whole
   file, `ignore-nextline` for the next line. `*` matches any gate or rule. They apply to gate
   findings, not linter findings, and never to `gate-error`. They work for the secrets gate too.
+- **`noDirectives: true`** on a gate: directives do not silence it, `*` included.
 - The `.env` denial in `tool.pre` is not a gate and is not affected by either form.
+
+## Gates on a commit
+
+`paw gates --staged`, the pre-commit hook, runs the gates with `staged: true` in the context. In a hook,
+in `paw gates`, and in the TUI it is false.
+
+- A gate that compares the index with `HEAD` must return a pass when `staged` is false. Otherwise it
+  reports what is staged on every edit, and the agent it blocks cannot unstage: `Bash` is denied.
+- **`deletions: true`** on a gate: `changedFiles` also holds the paths the commit deletes, the old path of
+  a rename included. `targetFiles` never returns them. Other gates do not get them, and do not run when
+  a commit only deletes.
+- Outside a commit nothing is filtered: `changedFiles` may name a file that is gone, `targetFiles` does not.
+
+### Approving one commit
+
+The operator can let one refused commit pass a gate that declares `approvable: true` and
+`noDirectives: true`. `secrets` never qualifies, nor does a gate that threw. Rules:
+`commitApproval.ts` and `commitApprovals.ts` in core, `nodeCommitApprovals.ts` in `@paw/adapters`.
+
+- `paw gates --staged` records each critical refusal of such a gate with its findings in
+  `.paw/approvals.json`, which git ignores. Approvals stay there with the times they were given and
+  used; delete the file to start over.
+- An approval covers one gate, one tree hash, and one `HEAD`, for 15 minutes (`APPROVAL_MINUTES`). Other
+  content needs a new one.
+- It ends with the commit: used once, and its tree is in the reflog of `HEAD`. When the commit did not
+  happen, because another hook or a closed editor stopped it, the same content passes again until the
+  approval ends. Without a reflog it ends with the first passing run.
+- **Only an answer typed at a prompt approves:** `approvals` in `paw tui`, or the terminal that runs
+  `paw ui` after a click in the console's Gates section. No `paw` command, hook, RPC or HTTP verb
+  approves. Batch mode of `paw tui` only lists, and `paw ui` refuses when stdin is not a terminal. Keep
+  it that way: an agent can call everything else.
+- Agent tools may not write `.paw/approvals.json`, whatever `protectedPaths` holds.
+- **Not stopped:** `git commit --no-verify`, a shell command that writes the file, and an agent that
+  drives a terminal.
+- The desktop shell started without `paw ui` has no terminal and serves no approvals. Use `paw tui`.
+
+## Protected paths
+
+`protectedPaths` in `.paw/config.json` lists globs of files no agent tool may write, by the glob rules of
+`.pawignore`. Default: none. Logic: `protectedPaths.ts` in core, `nodeProtectedPaths.ts` in
+`@paw/adapters`.
+
+- `tool.pre` denies a writing tool when any of its targets matches, in every host. The message tells the
+  agent to tell the user. Read-only tools stay allowed. There is no override: the operator edits the
+  config.
+- Targets are every path the tool names: nested edits, path lists, both ends of a rename, and the files
+  in a patch. Each is tested as given and with its links resolved, without regard to case on Windows and
+  macOS. The copies in `.claude/worktrees/<name>/` are covered.
+- The list is read per tool call, no restart. A refused entry is logged to `.paw/daemon.log` and reported
+  by `paw doctor`; the other entries stay in force. While the config does not read, pawd keeps the last
+  list. `paw sync` keeps the key and never adds it.
+- Protect `.paw/config.json` and the host's hook file along with the gates. Without that, an agent can
+  switch the protection off.
+- An agent cannot fix a violation in a protected file. The operator has to.
+- **Not caught:** shell commands, hard links, MCP tools the host's matcher leaves out, files a language
+  server changes in a symbol rename, and another git worktree outside the repository. When pawd does not
+  answer, the tool is allowed.
+
+## The hook client
+
+`paw hook` runs on every tool call, so with a pawd up it is one node process that loads no TypeScript.
+`bin/paw.mjs` runs it in its own process; every other command goes through tsx.
+
+- The client is plain JavaScript with JSDoc types, checked by `tsc`: `hookCommand.js`, `install.js`, and
+  `hook.js` in cli, `endpoint.js` and `rpcClient.js` in daemon, `rpcWire.js` in core. The TypeScript code
+  imports the same files. There is no build step and no second copy. `hookClient.e2e.test.ts` fails when
+  one of them imports anything else.
+- Payload translation, gates, and policy stay in pawd. The token goes over the socket only.
+- **No pawd answers:** the client runs `paw __ensure <root>` through tsx, which starts one, and asks again.
+- **pawd runs other code:** at each handshake pawd says which checkout it was started from and whether the
+  sources of `@paw/cli` and its local dependencies are unchanged (`codeWatch.ts`). A hook stops a pawd with
+  another answer, or with none, and starts a current one. If that one is stale too, its answer counts and
+  stderr says so. Two checkouts that serve the same repository replace each other's pawd.
+- Gate modules are the consumer's code and not part of this check. pawd reloads a changed gate file, but
+  not a file that gate imports: run `paw daemon restart` after changing one.
+
+## Claude Code hooks
+
+`paw init` and `paw sync` write no host hook file. A consumer tracks `.claude/settings.json` with
+`SessionStart`, `PreToolUse`, `PostToolUse`, and `SessionEnd` entries. `UserPromptSubmit` does nothing in
+PAW yet.
+
+- **`SessionStart`** runs `paw hook --claude session.start` with `"async": true`. It starts pawd in the
+  background, so the first edit does not wait for it.
+- **No HTTP hooks:** their URL is fixed in the tracked file, the token would have to be in an environment
+  variable before Claude Code starts, a refused connection is a failed hook, and they cannot start pawd.
+
+- **Command:** `if command -v paw >/dev/null 2>&1; then paw hook --claude tool.pre; fi`. Without the check, a
+  machine without `paw` gets a "hook failed" notice on every call. Add `"onFailure": "continue"` to
+  `PreToolUse`: where Git Bash is missing on Windows, the command runs in PowerShell, and its failure
+  would block the call.
+- **Matchers:** `Edit|Write|NotebookEdit|Bash|PowerShell|Grep` before, `Edit|Write|NotebookEdit` after.
+  `Read` needs the hook only for the `.env` denial: filter it with `"if": "Read(**/.env*)"` and
+  `"if": "Read(**/*.env)"`. `Grep` cannot be filtered by path.
+- **Timeouts** are in seconds. `SessionEnd` hooks get 1.5 s by default, which is less than a cold pawd
+  start: set one.
+- **Root:** Claude Code runs a hook in the directory Claude last changed to. `paw hook --claude` uses
+  `CLAUDE_PROJECT_DIR`.
+- **Subagents** carry their parent's `session_id` plus an `agent_id` (observed with 2.1.332). One session is
+  one scope: a violation blocks the parent and every sibling until any of them fixes the file.
+- **Shell tools:** while a violation blocks, every `Bash` and `PowerShell` call is denied, harmless ones
+  included, because a command names no target. A command that names a `.env` file is always denied. A file
+  a command writes is not gated until a later edit of that file or the commit. `Monitor` commands reach the
+  `Bash` matcher.
+- A file the user attaches with `@` runs no tool, so no hook sees it.
 
 ## Sessions and violations
 
