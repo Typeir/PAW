@@ -15,6 +15,7 @@ import type { SnapshotSource } from '../application/hooks/useLiveRefresh.js';
 import type { SocketFactory } from '../infrastructure/liveSocket.js';
 import type { TreeSource } from '../infrastructure/snapshotSource.js';
 import type { ConfigClient } from '../infrastructure/configClient.js';
+import type { ApprovalsClient } from '../infrastructure/approvalsClient.js';
 import type { PlansClient } from '../infrastructure/plansClient.js';
 import type { RecentClient } from '../infrastructure/recentClient.js';
 import type { WindowControls } from '../infrastructure/shell.js';
@@ -32,6 +33,7 @@ import { ConsoleWindow } from './chrome/consoleWindow.js';
  * @property {TreeSource | null} [treeSource] - Repository tree source; omit for static page.
  * @property {ConfigClient | null} [config] - Binding editor client; omit for static page.
  * @property {PlansClient | null} [plans] - Plan-file write client; omit for static page.
+ * @property {ApprovalsClient | null} [approvals] - Commit approvals client; omit for static page.
  * @property {RecentClient | null} [recent] - Scope picker recent-routes client; omit for static page.
  * @property {WindowControls | null} [controls] - Desktop window controls; omit in browser.
  * @property {number} [intervalMs] - Poll period in milliseconds, for degraded mode.
@@ -44,6 +46,7 @@ export interface ConsoleAppProps {
   readonly treeSource?: TreeSource | null;
   readonly config?: ConfigClient | null;
   readonly plans?: PlansClient | null;
+  readonly approvals?: ApprovalsClient | null;
   readonly recent?: RecentClient | null;
   readonly controls?: WindowControls | null;
   readonly intervalMs?: number;
@@ -63,6 +66,7 @@ export function ConsoleApp({
   treeSource,
   config,
   plans,
+  approvals,
   recent,
   controls,
   intervalMs,
@@ -76,6 +80,7 @@ export function ConsoleApp({
       treeSource={treeSource}
       config={config}
       plans={plans}
+      approvals={approvals}
       recent={recent}
       controls={controls}
       intervalMs={intervalMs}>

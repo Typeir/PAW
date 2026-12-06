@@ -9,7 +9,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,7 +94,30 @@ describe('tui (e2e)', () => {
     const { stderr, code } = await runTui('gallop');
     expect(code).toBe(1);
     expect(stderr).toContain('unknown action "gallop"');
-    expect(stderr).toContain('doctor plan herd gates daemon config quit');
+    expect(stderr).toContain('doctor plan herd gates approvals daemon config quit');
+  });
+
+  it('lists refused commits without a plan, and approves none in batch mode', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'paw-tui-approvals-'));
+    const file = join(repo, '.paw', 'approvals.json');
+    const records = JSON.stringify([
+      { id: 'weak@1', gate: 'weak', tree: 'a'.repeat(40), head: '', requestedAt: 'T', findings: [{ file: 'a.test.ts', rule: 'skip', message: 'm' }] },
+    ]);
+    await mkdir(join(repo, '.paw'), { recursive: true });
+    await copyFile(CONFIG, join(repo, '.paw', 'config.json'));
+    await writeFile(file, records, 'utf8');
+    try {
+      const { stdout, code } = await runTui('approvals quit', [], repo);
+      expect(code).toBe(0);
+      expect(stdout).toContain('1 waiting');
+      expect(stdout).toContain('a.test.ts  skip: m');
+      const refused = await runTui('approvals weak@1 y', [], repo);
+      expect(refused.stderr).toContain('unknown action "weak@1"');
+      expect(await readFile(file, 'utf8')).toBe(records);
+      expect((await runTui('plan', [], repo)).stderr).toContain('unknown action "plan"');
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
   });
 
   it('exits 1 with usage when run bare outside an attached repository', async () => {

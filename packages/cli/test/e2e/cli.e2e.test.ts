@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createNodeCommitApprovals } from '@paw/adapters';
 import { describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -411,6 +412,21 @@ describe('cli sync (e2e)', () => {
     expect(second.stdout).not.toContain('prune:');
   }, 60000);
 
+  it('changes nothing in the tracked files of a fresh CRLF checkout', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'paw-sync-'));
+    git(root, 'init', '-q');
+    expect((await runCliIn(root, 'init')).code).toBe(0);
+    const files = ['config.json', '.gitignore'].map((name) => join(root, '.paw', name));
+    const config = readFileSync(files[0], 'utf8').replace('  "models"', '  "escalateViolations": true,\n  "models"');
+    writeFileSync(files[0], config, 'utf8');
+    for (const file of files) {
+      writeFileSync(file, readFileSync(file, 'utf8').replaceAll('\n', '\r\n'), 'utf8');
+    }
+    const before = files.map((file) => readFileSync(file, 'utf8'));
+    expect((await runCliIn(root, 'sync')).code).toBe(0);
+    expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before);
+  }, 60000);
+
   it('removes nothing on --dry-run', async () => {
     const root = legacyRepo();
     const { stdout, code } = await runCliIn(root, 'sync', '--dry-run');
@@ -458,6 +474,67 @@ describe('cli gates (e2e)', () => {
     expect(failed.code).toBe(1);
     expect(failed.stdout).toContain('src/real.ts');
     expect(failed.stdout).not.toMatch(/ignored\.ts|directive\.ts/);
+  }, 60000);
+
+  it('passes staged deletions and names outside ASCII on to the gates', async () => {
+    const root = repoWithConfig({});
+    git(root, 'init', '-q');
+    mkdirSync(join(root, '.paw', 'gates'));
+    writeFileSync(join(root, '.paw', 'gates', 'no-bad.gate.mjs'), NO_BAD, 'utf8');
+    const listing = `export const gate = {
+  id: 'listing', name: 'Listing', port: 'custom', severity: 'critical', appliesTo: ['.ts'], deletions: true,
+  async check({ changedFiles }) {
+    return { gate: 'listing', severity: 'critical', findings: [...changedFiles].map((file) => ({ file, rule: 'seen', message: 'm' })) };
+  },
+};
+`;
+    for (const name of ['kept', 'old', 'gone']) {
+      writeFileSync(join(root, `${name}.ts`), `export const ${name} = 1;\nBADCODE\n`, 'utf8');
+    }
+    git(root, 'add', '-A');
+    git(root, '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qm', 'base');
+    git(root, 'rm', '-q', '--cached', 'gone.ts');
+    expect((await runCliIn(root, 'gates', '--staged')).code).toBe(0);
+
+    git(root, 'mv', 'old.ts', 'ä.ts');
+    const moved = await runCliIn(root, 'gates', '--staged');
+    expect(moved.stdout.match(/\S+ {2}no-bad(?=:)/g)).toEqual(['ä.ts  no-bad']);
+
+    writeFileSync(join(root, '.paw', 'gates', 'listing.gate.mjs'), listing, 'utf8');
+    const listed = await runCliIn(root, 'gates', '--staged');
+    expect(listed.stdout.match(/\S+(?= {2}seen:)/g)).toEqual(['ä.ts', 'gone.ts', 'old.ts']);
+  }, 60000);
+
+  it('lets one refused commit through once the operator approved it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'paw-approve-'));
+    git(root, 'init', '-q');
+    expect((await runCliIn(root, 'init')).code).toBe(0);
+    mkdirSync(join(root, '.paw', 'gates'), { recursive: true });
+    const firm = NO_BAD.replace("appliesTo: ['.ts'],", "appliesTo: ['.ts'], noDirectives: true, approvable: true,");
+    expect(firm).toContain('approvable');
+    writeFileSync(join(root, '.paw', 'gates', 'no-bad.gate.mjs'), firm, 'utf8');
+    writeFileSync(join(root, 'a.ts'), 'BADCODE\n', 'utf8');
+    git(root, 'add', '-A');
+    const env = envWithPawShim();
+    const commit = (): string => {
+      try {
+        gitWith(env, root, 'commit', '-q', '-m', 'x');
+        return 'committed';
+      } catch (err) {
+        const e = err as { stdout: string; stderr: string };
+        return `${e.stdout}${e.stderr}`;
+      }
+    };
+    expect(commit()).toMatch(/the user can approve this commit[^]*Agent: /);
+    const approvals = createNodeCommitApprovals(root);
+    const [request] = await approvals.list();
+    expect((await approvals.approve(request.id)).ok).toBe(true);
+    expect(commit()).toBe('committed');
+
+    writeFileSync(join(root, 'b.ts'), 'BADCODE\n', 'utf8');
+    git(root, 'add', '-A');
+    expect(commit()).toContain('the user can approve this commit');
+    expect((await approvals.list()).map(({ state }) => state)).toEqual(['open', 'used']);
   }, 60000);
 
   it('finds a secret at commit in an ignored folder and in .paw', async () => {

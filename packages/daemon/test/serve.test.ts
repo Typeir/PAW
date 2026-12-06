@@ -400,8 +400,10 @@ describe('runDaemon', () => {
   it('serves the provider roster a shell supplies', async () => {
     const rig = makeRig();
     const providers = [{ name: 'deepseek', type: 'openai', baseUrl: 'https://api.deepseek.com', keyChars: 35 }];
-    await runDaemon({ providers: () => providers }, rig.runtime);
+    const approvals = [{ id: 'weak@1' }];
+    await runDaemon({ providers: () => providers, approvals: async () => approvals }, rig.runtime);
     expect(parse(await rig.handler()?.(asConsole('/api/providers')))).toEqual(providers);
+    expect(parse(await rig.handler()?.(asConsole('/api/approvals')))).toEqual(approvals);
   });
 
   it('answers 404 for a plan outside the repository rather than importing it', async () => {

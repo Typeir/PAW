@@ -11,10 +11,10 @@
  */
 
 import { useSection } from '../../application/hooks/useConsole.js';
+import { ApprovalsView } from './approvalsView.js';
 import { KeysView } from './keysView.js';
 import { LogsView } from './logsView.js';
 import { OverviewView } from './overviewView.js';
-import { PendingView } from './pendingView.js';
 import { RolesView } from './rolesView.js';
 import { SwarmView } from './swarm/swarmView.js';
 import { ViolationsView } from './violationsView.js';
@@ -40,6 +40,6 @@ export function SectionOutlet() {
     case 'keys':
       return <KeysView />;
     default:
-      return <PendingView title='Gates' />;
+      return <ApprovalsView />;
   }
 }

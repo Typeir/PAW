@@ -2,7 +2,8 @@
  * PAW Hook Payload Reader Tests
  *
  * @fileoverview Test the shared field readers: both casings, both argument
- * forms, malformed args, every path key, shell-word env detection, and the
+ * forms, malformed args, every path key, multi-file edits, patches, file URIs,
+ * shell-word env detection, and the
  * quoting and separator forms a command reach a `.env` through. Cover
  * `hookPayload.ts` to 100%.
  *
@@ -60,6 +61,67 @@ describe('extractPaths', () => {
     expect(extractPaths({ toolArgs: JSON.stringify({ path: 'src/d.ts' }) })).toEqual(['src/d.ts']);
     expect(extractPaths({ toolInput: { path: 7 } })).toEqual([]);
     expect(extractPaths({})).toEqual([]);
+  });
+});
+
+describe('extractPaths on tools that name several files', () => {
+  it('reads nested edits and path lists', () => {
+    expect(
+      extractPaths({
+        tool_input: {
+          explanation: 'rename',
+          replacements: [{ filePath: 'C:\\repo\\a.ts', oldString: 'path' }, { filePath: 'b.ts' }, null],
+        },
+      }),
+    ).toEqual(['C:/repo/a.ts', 'b.ts']);
+    expect(extractPaths({ tool_input: { files: ['a.ts', { path: 'b.ts' }], count: 2 } })).toEqual([
+      'a.ts',
+      'b.ts',
+    ]);
+    expect(extractPaths({ tool_input: { filePaths: ['a.ts'], lines: ['1'] } })).toEqual(['a.ts']);
+  });
+
+  it('reads both ends of a rename and a directory', () => {
+    expect(extractPaths({ tool_input: { old_path: 'a.ts', new_path: 'b.ts' } })).toEqual([
+      'a.ts',
+      'b.ts',
+    ]);
+    expect(extractPaths({ tool_input: { dirPath: 'src' } })).toEqual(['src']);
+  });
+
+  const PATCH = [
+    '*** Begin Patch',
+    '*** Update File: src\\a.ts',
+    '*** Move to: src/b.ts',
+    '@@',
+    '-x',
+    '+y',
+    '*** Add File: c d.ts ',
+    '+*** Delete File: text.ts',
+    '*** Delete File: e.ts',
+    '*** End Patch',
+  ];
+
+  it.each(['\n', '\r\n'])('reads every file a patch names, with line end %j', (eol) => {
+    const expected = ['src/a.ts', 'src/b.ts', 'c d.ts', 'e.ts'];
+    const patch = PATCH.join(eol);
+    expect(extractPaths({ tool_input: { input: patch, explanation: 'x' } })).toEqual(expected);
+    expect(extractPaths({ tool_input: { patch } })).toEqual(expected);
+    expect(extractPaths({ tool_input: patch })).toEqual(expected);
+    expect(extractPaths({ toolArgs: patch })).toEqual(expected);
+  });
+
+  it('reads no path from other text', () => {
+    expect(extractPaths({ tool_input: { content: PATCH.join('\n') } })).toEqual([]);
+    expect(extractPaths({ tool_input: 'path: a.ts' })).toEqual([]);
+  });
+
+  it('reads a file URI and no other scheme', () => {
+    expect(extractPaths({ tool_input: { uri: 'file:///c%3A/repo/a%20b.ts' } })).toEqual([
+      'c:/repo/a b.ts',
+    ]);
+    expect(extractPaths({ tool_input: { uri: 'file:///home/a%ff.ts' } })).toEqual(['/home/a%ff.ts']);
+    expect(extractPaths({ tool_input: { uri: 'https://example.com/a.ts' } })).toEqual([]);
   });
 });
 

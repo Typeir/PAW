@@ -216,6 +216,7 @@ export type Dispatcher = (
  * @property {(settings: RunSettings) => void} [onRelease] - Receive release requests. Daemon never run them itself.
  * @property {(settings: RunSettings) => Dispatcher} [dispatcherFor] - Build dispatcher for approved release settings. Shell own live registry and writers; omit and {@link DaemonHandle.release} throw.
  * @property {LogSinkLike} [logSink] - Log persistence: every report appends one entry, boot seeds the ring from the persisted tail. Omit and logs stay per-boot.
+ * @property {() => Promise<readonly unknown[]>} [approvals] - Refused commits and the operator's approvals, served at `/api/approvals` for the Gates view. Omit and the route answers 404.
  * @property {() => readonly unknown[]} [providers] - Key-free provider roster served at `/api/providers` for the Keys view. Omit and the route answers 404.
  * @property {() => Promise<readonly Violation[] | null>} [violations] - Open violations of the enforcement pawd for the current scope, read every poll; null when no pawd answers. Omit and the console reports enforcement unreachable.
  */
@@ -232,6 +233,7 @@ export interface DaemonOptions {
   readonly control?: ControlPort;
   readonly recent?: RecentRoutesPort;
   readonly logSink?: LogSinkLike;
+  readonly approvals?: () => Promise<readonly unknown[]>;
   readonly providers?: () => readonly unknown[];
   readonly violations?: () => Promise<readonly Violation[] | null>;
   onAttach?(path: string, mode: InitMode): void;

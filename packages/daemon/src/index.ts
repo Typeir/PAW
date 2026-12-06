@@ -65,6 +65,7 @@ export type {
 export { enforcementControl, enforcementViolations } from './application/enforcementControl.js';
 export type { EnforcementControlSeams } from './application/enforcementControl.js';
 export { configControl } from './application/configControl.js';
+export { approvalControl } from './application/approvalControl.js';
 export { plansControl } from './application/plansControl.js';
 export type { PlansControlSeams } from './application/plansControl.js';
 export {
@@ -193,5 +194,6 @@ export { serveEnforcement } from './application/serveEnforcement.js';
 export type { EnforcementOptions } from './application/serveEnforcement.js';
 export { CONSOLE_PAGE_FILE, consolePage, resolveConsolePage } from './domain/consolePage.js';
 
-export { rpcCall } from './infrastructure/rpcClient.js';
+export { watchCode } from './infrastructure/codeWatch.js';
+export { askPawd, rpcCall } from './infrastructure/rpcClient.js';
 export type { RpcCallDeps } from './infrastructure/rpcClient.js';

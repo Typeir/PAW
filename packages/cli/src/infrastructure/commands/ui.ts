@@ -5,7 +5,8 @@
  * console for repository till operator interrupt. Opens the console by
  * default — desktop shell first, browser as fallback; `--headless` skips both
  * and only prints the URL. Run `--run` dispatcher that meters a real swarm
- * release; attach approval: console request over socket, operator answer here.
+ * release; attach, release, and commit approval: console request over socket,
+ * operator answer here.
  *
  * @module @paw/cli/infrastructure/commands/ui
  * @version 0.0.0
@@ -18,7 +19,6 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   applyInit,
@@ -29,12 +29,14 @@ import {
   type SwarmPlan,
 } from '@paw/core';
 import {
+  createNodeCommitApprovals,
   createNodeConfigDocument,
   createNodeFileReader,
   createNodeFs,
   createNodeRecentRoutes,
 } from '@paw/adapters';
 import {
+  approvalControl,
   configControl,
   consoleEndpointsIn,
   consolePage,
@@ -65,6 +67,8 @@ import {
 import { openConsole } from '../../application/electronLauncher.js';
 import { createHerdWriter } from '../../application/herdWriter.js';
 import { concurrencyFrom, maxTokensFrom, parseArgs, withContext } from '../../domain/context.js';
+import { approveCommit } from '../approveCommit.js';
+import { askOperator } from '../askOperator.js';
 import { fakeRegistryFor, GATES_OFF_NOTICE, openPolicedHerd, resolveContextArg } from './swarm.js';
 
 /**
@@ -172,21 +176,13 @@ async function approveRelease(
     return;
   }
   const globs = settings.context?.length ?? 0;
-  process.stdout.write(
+  const answer = await askOperator(
     `\nconsole asks to release ${settings.plan} · ${
       settings.live ? 'LIVE model — this spends' : 'fake model'
     }${settings.live && settings.gates === false ? ` · ${GATES_OFF_NOTICE}` : ''}${
       globs > 0 ? ` · ${globs} context glob(s)` : ''
     }\ntype y to release · anything else refuses\n`,
   );
-  const answer = await new Promise<string>((resolveAnswer) => {
-    const rl = createInterface({ input: process.stdin });
-    rl.once('line', (line) => {
-      resolveAnswer(line);
-      rl.close();
-    });
-    rl.once('close', () => resolveAnswer(''));
-  });
   if (answer.trim().toLowerCase() !== 'y') {
     process.stdout.write(`release of ${settings.plan} refused\n`);
     return;
@@ -221,16 +217,7 @@ async function approveAttach(
   if (daemon === null) {
     return;
   }
-  process.stdout.write(`${attachPromptLines(path, mode).join('\n')}`);
-
-  const answer = await new Promise<string>((resolve) => {
-    const rl = createInterface({ input: process.stdin });
-    rl.once('line', (line) => {
-      resolve(line);
-      rl.close();
-    });
-    rl.once('close', () => resolve(''));
-  });
+  const answer = await askOperator(attachPromptLines(path, mode).join('\n'));
 
   if (readAttachAnswer(answer) === 'refuse') {
     process.stdout.write(`${attachOutcomeLine(path, [])}\n`);
@@ -385,12 +372,14 @@ export async function runUi(
 
   let handle: DaemonHandle | null = null;
   const scope = (): string => handle?.root ?? root;
+  const approvals = createNodeCommitApprovals(scope);
   const control = args.flags.has('read-only')
     ? undefined
     : mergeControl(
         enforcementControl(scope),
         configControl(createNodeConfigDocument(scope)),
         plansControl(scope),
+        approvalControl(approvals, (request) => approveCommit(request, approvals)),
       );
   const daemon = await runDaemon(
     {
@@ -401,6 +390,7 @@ export async function runUi(
       scopeCeiling: homedir(),
       recent,
       logSink: createNodeLogSink(resolve(root, '.paw', 'daemon.log')),
+      approvals: () => approvals.list(),
       providers: () => listProviders(scope()),
       violations: enforcementViolations(scope),
       onAttach: (path, mode) => {

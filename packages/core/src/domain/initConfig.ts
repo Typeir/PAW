@@ -203,7 +203,7 @@ export function inspectConfig(text: string | null): InitConflict {
 /**
  * Combine existing config with keys PAW needs; existing value wins.
  *
- * Merge never removes or rewrites existing keys; PAW only fills in missing
+ * Merge never removes, rewrites or moves existing keys; PAW only appends missing
  * keys. Drops old stamp so result gets re-stamped with fresh hash.
  *
  * @param {Record<string, unknown>} existing - Config already on disk.
@@ -214,7 +214,7 @@ export function mergeConfig(
   existing: Record<string, unknown>,
   incoming: Record<string, unknown>,
 ): Record<string, unknown> {
-  const merged: Record<string, unknown> = { ...incoming, ...existing };
+  const merged: Record<string, unknown> = { ...existing, ...incoming, ...existing };
   delete merged[PAW_STAMP_KEY];
   return merged;
 }
@@ -269,6 +269,23 @@ function refusal(conflict: InitConflict): string {
 }
 
 /**
+ * Merge keys PAW needs into config text. A config with a stamp of this version
+ * and no missing key stays as it is, an edited one included.
+ *
+ * @param {string} text - Existing file contents.
+ * @param {Record<string, unknown>} incoming - Keys PAW want present.
+ * @returns {string} File contents.
+ * @throws {Error} Config present but unreadable.
+ */
+function mergedText(text: string, incoming: Record<string, unknown>): string {
+  const existing = parse(text);
+  const complete = Object.keys(incoming).every((key) => Object.hasOwn(existing, key));
+  return complete && readStamp(existing)?.version === PAW_CONFIG_VERSION
+    ? text
+    : stampConfig(mergeConfig(existing, incoming));
+}
+
+/**
  * Decide what `init` do about config.
  *
  * @param {string | null} existingText - Existing file contents, or null when absent.
@@ -287,10 +304,7 @@ export function resolveInit(
     return { kind: 'write', content: stampConfig(incoming) };
   }
   if (mode === 'merge') {
-    return {
-      kind: 'write',
-      content: stampConfig(mergeConfig(parse(existingText as string), incoming)),
-    };
+    return { kind: 'write', content: mergedText(existingText as string, incoming) };
   }
   return { kind: 'refuse', conflict, reason: refusal(conflict) };
 }

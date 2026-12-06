@@ -76,6 +76,18 @@ export { createLateGates } from './application/lateGates.js';
 export type { LateGates, LateGatesDeps } from './application/lateGates.js';
 export { GATE_ERROR_RULE, GATE_FILE, SECRETS_GATE_ID, countGateFiles } from './domain/gate.js';
 
+export { createCommitApprovals } from './application/commitApprovals.js';
+export type { ApprovalView, CommitApprovals, CommitSettlement } from './application/commitApprovals.js';
+export {
+  APPROVALS_FILE,
+  APPROVAL_MINUTES,
+  approvalState,
+  describeApproval,
+  withApproval,
+} from './domain/commitApproval.js';
+export type { ApprovalState, CommitApproval, StagedContent } from './domain/commitApproval.js';
+export type { ApprovalFilePort, StagedContentPort } from './ports/commitApproval.js';
+
 export { readEscalation, validateConfig } from './domain/config.js';
 export {
   DEFAULT_BLOCK_ON,
@@ -120,6 +132,8 @@ export {
 } from './domain/gateIgnore.js';
 export type { IgnoreDirectives } from './domain/gateIgnore.js';
 export { PAW_IGNORE_FILE, pawIgnoreMatcher } from './domain/pawIgnore.js';
+export { protectedPathMatcher, readProtectedPaths } from './domain/protectedPaths.js';
+export type { ProtectedPathGlobs } from './domain/protectedPaths.js';
 export { applyIgnores } from './application/applyIgnores.js';
 export type { IgnoreDeps } from './application/applyIgnores.js';
 

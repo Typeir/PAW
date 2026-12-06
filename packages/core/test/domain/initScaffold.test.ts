@@ -17,13 +17,13 @@ describe('pawIgnoreText', () => {
   it('writes the header and every entry into a new file', () => {
     expect(pawIgnoreText('')).toBe(
       '# Written by `paw init`: PAW runtime state and credential files.\n' +
-        'daemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\n*.env\n.env*\n',
+        'daemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\napprovals.json\n*.env\n.env*\n',
     );
   });
 
   it('keeps an existing file and appends only its missing entries', () => {
     expect(pawIgnoreText('mine\n*.env\n')).toBe(
-      'mine\n*.env\ndaemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\n.env*\n',
+      'mine\n*.env\ndaemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\napprovals.json\n.env*\n',
     );
   });
 });
@@ -53,14 +53,14 @@ describe('planInit', () => {
       executable: false,
       content:
         '# Written by `paw init`: PAW runtime state and credential files.\n' +
-        'daemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\n*.env\n.env*\n',
+        'daemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\napprovals.json\n*.env\n.env*\n',
     });
   });
 
   it('appends only missing entries to an existing .paw/.gitignore, keeping its lines', () => {
     const merged = planInit('/work/repo', null, 'create', 'mine\ndaemon.token\n');
     expect(ignore(merged)?.content).toBe(
-      'mine\ndaemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\n*.env\n.env*\n',
+      'mine\ndaemon.token\ndaemon.lock\ndaemon.log\npaw.sqlite\nconsole.endpoint.json\napprovals.json\n*.env\n.env*\n',
     );
   });
 

@@ -32,6 +32,7 @@ import { useLiveWire, type LiveMode } from '../hooks/useLiveWire.js';
 import type { SocketFactory } from '../../infrastructure/liveSocket.js';
 import type { TreeSource } from '../../infrastructure/snapshotSource.js';
 import type { ConfigClient } from '../../infrastructure/configClient.js';
+import type { ApprovalsClient } from '../../infrastructure/approvalsClient.js';
 import type { PlansClient } from '../../infrastructure/plansClient.js';
 import type { RecentClient } from '../../infrastructure/recentClient.js';
 import type { Shell, WindowControls } from '../../infrastructure/shell.js';
@@ -96,6 +97,16 @@ export interface PlansAccess {
 }
 
 /**
+ * Commit approvals client, boxed so "no provider" (null) stay distinct from "provider present, static page" (box holding null).
+ *
+ * @interface ApprovalsAccess
+ * @property {ApprovalsClient | null} client - Approvals client, or null when static.
+ */
+export interface ApprovalsAccess {
+  readonly client: ApprovalsClient | null;
+}
+
+/**
  * Operator verbs over live socket, plus recent-routes client: grab switches daemon
  * to a route, release asks daemon run a herd (operator approve in terminal). All
  * boxed so "no provider" (null client) stay distinct from static page.
@@ -130,6 +141,7 @@ const LiveContext = createContext<LiveStatus | null>(null);
 const TreeContext = createContext<TreeAccess | null>(null);
 const ConfigContext = createContext<ConfigAccess | null>(null);
 const PlansContext = createContext<PlansAccess | null>(null);
+const ApprovalsContext = createContext<ApprovalsAccess | null>(null);
 const ScopeContext = createContext<ScopeAccess | null>(null);
 const ShellContext = createContext<ShellAccess | null>(null);
 
@@ -159,6 +171,7 @@ function useRequired<T>(context: Context<T | null>, hook: string): T {
  * @property {TreeSource | null} [treeSource] - Repository tree source. Omit for static page.
  * @property {ConfigClient | null} [config] - Binding editor's client. Omit for static page.
  * @property {PlansClient | null} [plans] - Plan-file write client. Omit for static page.
+ * @property {ApprovalsClient | null} [approvals] - Commit approvals client. Omit for static page.
  * @property {RecentClient | null} [recent] - Scope picker's recent-routes client. Omit for static page.
  * @property {WindowControls | null} [controls] - Desktop window's controls. Omit in browser.
  * @property {number} [intervalMs] - Poll period in milliseconds, for degraded mode.
@@ -172,6 +185,7 @@ export interface ConsoleProviderProps {
   readonly treeSource?: TreeSource | null;
   readonly config?: ConfigClient | null;
   readonly plans?: PlansClient | null;
+  readonly approvals?: ApprovalsClient | null;
   readonly recent?: RecentClient | null;
   readonly controls?: WindowControls | null;
   readonly intervalMs?: number;
@@ -198,6 +212,7 @@ export function ConsoleProvider({
   treeSource = null,
   config = null,
   plans = null,
+  approvals = null,
   recent = null,
   controls = null,
   intervalMs = DEFAULT_POLL_MS,
@@ -249,6 +264,7 @@ export function ConsoleProvider({
   const tree = useMemo<TreeAccess>(() => ({ source: treeSource }), [treeSource]);
   const configAccess = useMemo<ConfigAccess>(() => ({ client: config }), [config]);
   const plansAccess = useMemo<PlansAccess>(() => ({ client: plans }), [plans]);
+  const approvalsAccess = useMemo<ApprovalsAccess>(() => ({ client: approvals }), [approvals]);
   const scopeAccess = useMemo<ScopeAccess>(
     () => ({ recent, grab: wire.scope, release: wire.release }),
     [recent, wire.scope, wire.release],
@@ -266,9 +282,11 @@ export function ConsoleProvider({
             <TreeContext.Provider value={tree}>
               <ConfigContext.Provider value={configAccess}>
                 <PlansContext.Provider value={plansAccess}>
-                  <ScopeContext.Provider value={scopeAccess}>
-                    <ShellContext.Provider value={shell}>{children}</ShellContext.Provider>
-                  </ScopeContext.Provider>
+                  <ApprovalsContext.Provider value={approvalsAccess}>
+                    <ScopeContext.Provider value={scopeAccess}>
+                      <ShellContext.Provider value={shell}>{children}</ShellContext.Provider>
+                    </ScopeContext.Provider>
+                  </ApprovalsContext.Provider>
                 </PlansContext.Provider>
               </ConfigContext.Provider>
             </TreeContext.Provider>
@@ -340,6 +358,15 @@ export function useConfigClient(): ConfigClient | null {
  */
 export function usePlansClient(): PlansClient | null {
   return useRequired(PlansContext, 'usePlansClient').client;
+}
+
+/**
+ * Commit approvals client, or null when page have no daemon behind it.
+ *
+ * @returns {ApprovalsClient | null} Approvals client.
+ */
+export function useApprovalsClient(): ApprovalsClient | null {
+  return useRequired(ApprovalsContext, 'useApprovalsClient').client;
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Test pawd RPC wire. Pin NDJSON framing, allow-list parser across
- * every frame kind and malformed shape, and builders. Drive `rpcWire.ts` to 100%.
+ * every frame kind and malformed shape, and builders. Drive `rpcWire.js` to 100%.
  * Parser accept only the envelope fields it name.
  *
  * @module @paw/core/test/domain/rpcWire

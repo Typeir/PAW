@@ -15,8 +15,8 @@
  */
 
 /**
- * Id of the gate that scans for secrets. `.pawignore` and the built-in skips do
- * not apply to it.
+ * Id of the gate that scans for secrets. It gets every file without declaring
+ * `everyFile`.
  */
 export const SECRETS_GATE_ID = 'secrets';
 
@@ -50,6 +50,10 @@ export type GateSeverity = 'critical' | 'warning';
  * @property {GatePort} port - Logical grouping.
  * @property {GateSeverity} severity - Base severity when this gate fail.
  * @property {string[]} appliesTo - File extensions this gate care about.
+ * @property {boolean} [everyFile] - Get every file git does not ignore, and keep the findings on them; `.pawignore` and the built-in skips do not apply. Default false.
+ * @property {boolean} [deletions] - Get the paths a commit deletes, in `changedFiles` only. Default false.
+ * @property {boolean} [noDirectives] - Keep findings a `paw:gate:` directive covers, `*` included. Default false.
+ * @property {boolean} [approvable] - The operator can let one refused commit through. Counts only with `noDirectives`, and never for the secrets gate. Default false.
  * @property {string[]} [dependsOn] - Gate IDs that must run before this one.
  * @property {boolean} [detached] - Run after the hook has answered; findings nudge and never block a tool. `paw gates` waits for it. Default false.
  */
@@ -59,6 +63,10 @@ export interface GateDeclaration {
   readonly port: GatePort;
   readonly severity: GateSeverity;
   readonly appliesTo: string[];
+  readonly everyFile?: boolean;
+  readonly deletions?: boolean;
+  readonly noDirectives?: boolean;
+  readonly approvable?: boolean;
   readonly dependsOn?: string[];
   readonly detached?: boolean;
 }
@@ -120,7 +128,7 @@ export interface ToolGate extends GateDeclaration {
  * @property {string} rootDir - Project root absolute path.
  * @property {'full' | 'changed-only'} mode - Execution scope.
  * @property {ReadonlySet<string> | null} changedFiles - Changed file paths when scoped.
- * @property {boolean} staged - Whether scoped to git staging area only.
+ * @property {boolean} staged - Whether scoped to git staging area only, as in a commit; false in a hook.
  */
 export interface GateContext {
   readonly rootDir: string;
@@ -178,6 +186,8 @@ export interface GateStats {
  * @property {'critical' | 'warning' | 'info'} severity - Effective severity.
  * @property {GateFinding[]} findings - Individual violations.
  * @property {GateStats} stats - Execution statistics.
+ * @property {boolean} [approvable] - Set by PAW in a commit run: the operator can approve a refusal.
+ * @property {boolean} [approved] - Set by PAW in a commit run: passed by the operator's approval.
  */
 export interface GateResult {
   gate: string;
@@ -185,6 +195,8 @@ export interface GateResult {
   severity: 'critical' | 'warning' | 'info';
   findings: GateFinding[];
   stats: GateStats;
+  approvable?: boolean;
+  approved?: boolean;
 }
 
 /**

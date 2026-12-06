@@ -31,6 +31,7 @@ import type { LateGates } from './lateGates.js';
  * @property {LateGates} [late] - Detached gates, to run behind the hooks; omit for none.
  * @property {(sessionId: string | null) => Promise<string>} [loadL1] - Make L1 context block for prompt; omit to inject nothing.
  * @property {() => Promise<boolean>} [escalates] - Whether violations escalate at `session.end` and escalated ones block every session; omit for never.
+ * @property {(paths: readonly string[]) => Promise<readonly string[]>} [findProtected] - Protected ones among a tool's targets; omit to protect nothing.
  * @property {(path: string) => string} [toRelative] - Normalise host path (maybe absolute) to project-relative; omit to leave paths as given.
  */
 export interface HandleDeps {
@@ -41,6 +42,7 @@ export interface HandleDeps {
   readonly late?: LateGates;
   readonly loadL1?: (sessionId: string | null) => Promise<string>;
   readonly escalates?: () => Promise<boolean>;
+  readonly findProtected?: (paths: readonly string[]) => Promise<readonly string[]>;
   readonly toRelative?: (path: string) => string;
 }
 

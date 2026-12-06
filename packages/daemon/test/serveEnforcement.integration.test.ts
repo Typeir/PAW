@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGateCache, createMemoryStore } from '@paw/adapters';
 import type { DispatchHookDeps, HostConnector, PawEvent } from '@paw/core';
 import { socketPath } from '../src/infrastructure/endpoint.js';
+import { askPawd } from '../src/infrastructure/rpcClient.js';
 import { serveEnforcement } from '../src/application/serveEnforcement.js';
 import type { SocketServerHandle } from '../src/infrastructure/socketServer.js';
 
@@ -198,6 +199,31 @@ describe('pawd enforcement over a real socket', () => {
 
     await new Promise((r) => setTimeout(r, 250));
     expect(idled).toBe(1);
+    rmSync(other, { recursive: true, force: true });
+  });
+
+  it('reports its code per connection, and stops for a client that wants newer code', async () => {
+    const other = mkdtempSync(path.join(tmpdir(), 'paw-code-'));
+    const sock = socketPath(other, { platform: process.platform, xdgRuntimeDir: undefined, tmpdir: other });
+    let current = true;
+    let stopped = 0;
+    await serveEnforcement({
+      socketPath: sock,
+      projectRoot: other,
+      control: { pid: 1, now: () => 0, onStop: () => { stopped += 1; } },
+      code: () => ({ install: 'I', current }),
+      configure: async () => ({ token: 'T', deps }),
+    });
+    const status = (acceptStale: boolean) =>
+      askPawd(sock, 'unused', 'daemon.status', {}, { install: 'I', acceptStale, readToken: () => 'T' });
+    expect(await status(false)).toMatchObject({ kind: 'answer', stale: false });
+    current = false;
+    expect(await status(true)).toMatchObject({ kind: 'answer', stale: true });
+    expect(stopped).toBe(0);
+    expect(await status(false)).toEqual({ kind: 'stale' });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(stopped).toBe(1);
+    expect(await status(false)).toEqual({ kind: 'absent' });
     rmSync(other, { recursive: true, force: true });
   });
 

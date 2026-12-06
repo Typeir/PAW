@@ -21,7 +21,7 @@ describe('claudeHooksConnector.readOnlyTools', () => {
   });
 
   it('declares no tool that writes or runs a shell', () => {
-    for (const tool of ['Edit', 'Write', 'Bash']) {
+    for (const tool of ['Edit', 'Write', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor']) {
       expect(c.readOnlyTools).not.toContain(tool);
     }
   });
@@ -82,6 +82,19 @@ describe('claudeHooksConnector.toEvent', () => {
     expect(
       c.toEvent({ hook_event_name: 'PreToolUse', tool_input: { notebook_path: 'nb.ipynb' } }),
     ).toMatchObject({ targetPaths: ['nb.ipynb'] });
+  });
+
+  it('puts a subagent into its parent session', () => {
+    expect(
+      c.toEvent({
+        hook_event_name: 'PreToolUse',
+        session_id: 'parent',
+        agent_id: 'a1',
+        agent_type: 'Explore',
+        tool_name: 'Write',
+        tool_input: { file_path: 'src/a.ts' },
+      }),
+    ).toMatchObject({ sessionId: 'parent', targetPaths: ['src/a.ts'] });
   });
 
   it('maps PostToolUse as a success and PostToolUseFailure as a failure', () => {
@@ -150,9 +163,10 @@ describe('claudeHooksConnector.fromResponse', () => {
     );
   });
 
-  it('renders a block as context on the post-tool event', () => {
+  it('renders a block as a top-level decision, valid after a failed tool too', () => {
     expect(c.fromResponse({ kind: 'block', reason: 'gate failed' }, 'tool.post')).toEqual({
-      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'gate failed' },
+      decision: 'block',
+      reason: 'gate failed',
     });
   });
 

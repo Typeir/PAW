@@ -25,6 +25,7 @@ import {
   herdLines,
   planLines,
   refusalLines,
+  usableEntries,
 } from '../../src/domain/menu.js';
 
 const PLAN: SwarmPlan<{ files: string[] }> = {
@@ -59,9 +60,9 @@ const BROKEN: DoctorReport = {
 } as unknown as DoctorReport;
 
 describe('MENU', () => {
-  it('teaches a CLI command on every action except quit', () => {
+  it('teaches a CLI command on every action except quit and approvals', () => {
     for (const entry of MENU) {
-      if (entry.id === 'quit') {
+      if (entry.id === 'quit' || entry.id === 'approvals') {
         expect(entry.cli).toBeNull();
       } else {
         expect(entry.cli).toContain('paw ');
@@ -77,10 +78,20 @@ describe('MENU', () => {
       'plan',
       'herd',
       'gates',
+      'approvals',
       'daemon',
       'config',
       'quit',
     ]);
+  });
+});
+
+describe('usableEntries', () => {
+  it('drops plan and herd where no plan is loaded', () => {
+    expect(usableEntries(MENU, true)).toEqual(MENU);
+    expect(usableEntries(MENU, false).map(({ id }) => id)).toEqual(
+      MENU.map(({ id }) => id).filter((id) => id !== 'plan' && id !== 'herd'),
+    );
   });
 });
 

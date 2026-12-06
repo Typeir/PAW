@@ -15,7 +15,7 @@ import { resolve } from 'node:path';
 import { lockPath, rpcCall, socketPath, tokenPath } from '@paw/daemon';
 import { ensureDaemon } from '../../application/autostart.js';
 import { formatDaemonStatus, formatDaemonStop } from '../../domain/daemonStatus.js';
-import { autostartSeams } from './pawd.js';
+import { autostartSeams, waitForRelease } from './pawd.js';
 
 /**
  * Run `daemon` subcommand: inspect, stop, or restart this repo's
@@ -52,9 +52,7 @@ export async function runDaemonCommand(
   if (sub === 'restart') {
     const seams = autostartSeams(root);
     const stopped = await rpcCall(endpoint, token, 'daemon.stop', {});
-    for (let i = 0; i < 60 && (await seams.probe(endpoint)); i += 1) {
-      await seams.wait(50);
-    }
+    await waitForRelease(endpoint, seams);
     await ensureDaemon(endpoint, lockPath(pawDir), seams);
     print([stopped === null ? 'no daemon was running — started a fresh one' : 'PAW daemon restarted']);
     return 0;

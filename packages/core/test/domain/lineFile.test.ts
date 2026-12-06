@@ -25,6 +25,11 @@ describe('withLines', () => {
     expect(withLines('mine', ['b'])).toBe('mine\nb\n');
   });
 
+  it('finds its lines in a CRLF file and appends with CRLF', () => {
+    expect(withLines('a\r\nb\r\n', ['a', 'b'])).toBe('a\r\nb\r\n');
+    expect(withLines('mine\r\na', ['a', 'b', 'c'])).toBe('mine\r\na\r\nb\r\nc\r\n');
+  });
+
   it('returns the text unchanged when every line is present', () => {
     expect(withLines('a\nb', ['a', 'b'])).toBe('a\nb');
   });

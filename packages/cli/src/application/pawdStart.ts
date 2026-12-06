@@ -27,6 +27,7 @@ import {
   createGateCache,
   createNodeConfigDocument,
   createNodePawIgnore,
+  createNodeProtectedPaths,
   openSqlJsStore,
 } from '@paw/adapters';
 import { claudeHooksConnector, copilotHooksConnector, sdkHooksConnector } from '@paw/connectors';
@@ -46,6 +47,7 @@ import {
   type LogSink,
   type SocketServerHandle,
 } from '@paw/daemon';
+import { createProtectedGlobs } from './protectedGlobs.js';
 
 /**
  * Injectable seams for testing.
@@ -55,6 +57,7 @@ import {
  * @property {() => Promise<StorePort> | StorePort} [makeStore] - Build store; default disk-backed sql.js store under `.paw`.
  * @property {{ ms: number; onIdle: () => void }} [idle] - Close and signal after quiet period; omit to stay resident.
  * @property {{ pid: number; now: () => number; onStop: () => void }} [control] - Enable `daemon.status`/`daemon.stop`; pass through to service.
+ * @property {() => { install: string; current: boolean }} [code] - Code pawd runs; pass through to service.
  * @property {() => Promise<ConfigDocument>} [readConfig] - Read the repo config, for enabled connectors; default the repo's `.paw/config.json`.
  * @property {Pick<LogSink, 'append'>} [log] - Where pawd writes what went wrong; default `.paw/daemon.log`.
  */
@@ -63,6 +66,7 @@ export interface StartSeams {
   makeStore?: () => Promise<StorePort> | StorePort;
   idle?: { ms: number; onIdle: () => void };
   control?: { pid: number; now: () => number; onStop: () => void };
+  code?: () => { install: string; current: boolean };
   readConfig?: () => Promise<ConfigDocument>;
   log?: Pick<LogSink, 'append'>;
 }
@@ -89,6 +93,7 @@ export async function startEnforcement(
     projectRoot: root,
     idle: seams.idle,
     control: seams.control,
+    code: seams.code,
     configure: async () => {
       mkdirSync(pawDir, { recursive: true });
       const token = (seams.randomToken ?? (() => randomBytes(32).toString('hex')))();
@@ -119,6 +124,10 @@ export async function startEnforcement(
           }
           return false;
         },
+        findProtected: createNodeProtectedPaths(
+          root,
+          createProtectedGlobs(readConfig, (message) => note('warn', message)),
+        ),
         toRelative: (path) => toProjectRelative(root, path),
         connectors: {
           copilot: copilotHooksConnector,

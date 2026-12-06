@@ -2,15 +2,17 @@
  * @fileoverview Test daemon endpoint addressing. Pin stable
  * case/slash-insensitive project id. Pin win32 pipe form. Pin POSIX socket
  * form (with and without `$XDG_RUNTIME_DIR`). Pin token/lock paths. Cover
- * `endpoint.ts` 100% on either host.
+ * `endpoint.js` 100% on either host.
  *
  * @module @paw/daemon/test/endpoint
  */
 
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   lockPath,
+  pawdEndpoint,
   projectId,
   socketPath,
   tokenPath,
@@ -49,6 +51,21 @@ describe('socketPath', () => {
   it('falls back to tmpdir when XDG is unset', () => {
     const env: EndpointEnv = { platform: 'darwin', xdgRuntimeDir: undefined, tmpdir: '/var/tmp' };
     expect(socketPath(ROOT, env)).toBe(join('/var/tmp', `paw-${id}.sock`));
+  });
+});
+
+describe('pawdEndpoint', () => {
+  it('names the socket, token and lock of a root on this machine', () => {
+    const env: EndpointEnv = {
+      platform: process.platform,
+      xdgRuntimeDir: process.env.XDG_RUNTIME_DIR,
+      tmpdir: tmpdir(),
+    };
+    expect(pawdEndpoint(ROOT)).toEqual({
+      socketPath: socketPath(ROOT, env),
+      tokenPath: tokenPath(resolve(ROOT, '.paw')),
+      lockPath: lockPath(resolve(ROOT, '.paw')),
+    });
   });
 });
 

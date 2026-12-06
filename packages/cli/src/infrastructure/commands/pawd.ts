@@ -4,7 +4,8 @@
  * @fileoverview Spawn pawd run pawd: `spawnPawd` (create off host editor's
  * job via WMI on Windows), `autostartSeams` hook client hand `ensureDaemon`,
  * and `__pawd` entry `runPawd` bring enforcement up for root and stay
- * resident. All process-shell; pure autostart decision tree live in
+ * resident. pawd reports whether the sources it was started from are unchanged,
+ * and `ensurePawd` replaces one that runs other code. All process-shell; pure autostart decision tree live in
  * `autostart.ts`.
  *
  * @module @paw/cli/infrastructure/commands/pawd
@@ -16,26 +17,46 @@
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, statSync, unlinkSync } from 'node:fs';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
-import { lockPath, socketPath } from '@paw/daemon';
+import { askPawd, watchCode } from '@paw/daemon';
+import { pawdEndpoint } from '@paw/daemon/endpoint';
 import { ensureDaemon, type AutostartSeams } from '../../application/autostart.js';
 import { startEnforcement } from '../../application/pawdStart.js';
+import { CLI_PACKAGE, INSTALL_ID } from '../install.js';
 
 /**
- * Start the pawd serving `root` unless one already answers.
+ * Polls, 50 ms apart, before a stopping pawd counts as stuck.
+ */
+const RELEASE_POLLS = 60;
+
+/**
+ * Wait until a stopping pawd has released its endpoint.
+ *
+ * @param {string} endpoint - Socket path.
+ * @param {AutostartSeams} seams - Probe and sleep.
+ * @returns {Promise<void>} Resolves once released, or after three seconds.
+ */
+export async function waitForRelease(endpoint: string, seams: AutostartSeams): Promise<void> {
+  for (let i = 0; i < RELEASE_POLLS && (await seams.probe(endpoint)); i += 1) {
+    await seams.wait(50);
+  }
+}
+
+/**
+ * Start the pawd serving `root` unless one already answers. A pawd that runs
+ * another checkout, or sources that changed since, is stopped and replaced.
  *
  * @param {string} root - Repository root.
  * @returns {Promise<string>} The pawd endpoint; resolve once it answers or the autostart deadline passes.
  */
 export async function ensurePawd(root: string): Promise<string> {
-  const endpoint = socketPath(root, {
-    platform: process.platform,
-    xdgRuntimeDir: process.env.XDG_RUNTIME_DIR,
-    tmpdir: tmpdir(),
-  });
-  await ensureDaemon(endpoint, lockPath(resolve(root, '.paw')), autostartSeams(root));
-  return endpoint;
+  const { socketPath, tokenPath, lockPath } = pawdEndpoint(root);
+  const seams = autostartSeams(root);
+  const reply = await askPawd(socketPath, tokenPath, 'daemon.status', {}, { install: INSTALL_ID });
+  if (reply.kind === 'stale') {
+    await waitForRelease(socketPath, seams);
+  }
+  await ensureDaemon(socketPath, lockPath, seams);
+  return socketPath;
 }
 
 /**
@@ -147,7 +168,9 @@ export function autostartSeams(root: string): AutostartSeams {
  * @returns {Promise<never>} Never resolve.
  */
 export async function runPawd(root: string): Promise<never> {
+  const isCurrent = watchCode(CLI_PACKAGE, performance.timeOrigin);
   await startEnforcement(root, {
+    code: () => ({ install: INSTALL_ID, current: isCurrent() }),
     idle: { ms: 3_600_000, onIdle: () => process.exit(0) },
     control: { pid: process.pid, now: () => Date.now(), onStop: () => process.exit(0) },
   });

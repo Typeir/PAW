@@ -3,7 +3,7 @@
  *
  * @fileoverview Read all stdin as text, or one hidden line from the terminal.
  * Shared process-shell primitives for
- * `check`, `hook`, and `providers add`. Raw process I/O. Skip unit coverage like
+ * `check` and `providers add`. Raw process I/O. Skip unit coverage like
  * `main.ts`; cover by E2E suites that spawn CLI.
  *
  * @module @paw/cli/infrastructure/stdin

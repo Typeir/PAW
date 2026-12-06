@@ -19,7 +19,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { GateRunner, HealthReport, QualityGate } from '@paw/core';
 import { nodeBlockOn } from './blockOn.js';
-import { GATE_FILE, executeGates } from './gateExec.js';
+import { GATE_FILE, executeGates, type CommitRun } from './gateExec.js';
 import { PATIENT_TOOL_MS, gateOf } from './gateModule.js';
 
 /**
@@ -48,16 +48,26 @@ async function loadGates(gatesDir: string): Promise<QualityGate[]> {
 }
 
 /**
+ * {@link GateRunner} that can also run over the index.
+ *
+ * @interface CommitGateRunner
+ * @property {(relativePaths: readonly string[], commit?: CommitRun) => Promise<HealthReport>} runForFiles - Run every gate against these project-relative paths; `commit` makes it a run over the index.
+ */
+export interface CommitGateRunner extends GateRunner {
+  runForFiles(relativePaths: readonly string[], commit?: CommitRun): Promise<HealthReport>;
+}
+
+/**
  * Create cold {@link GateRunner} bound to project root.
  *
  * @param {string} rootDir - Absolute project root; gates live under `.paw/gates`.
- * @returns {GateRunner} Runner that import and gate each call.
+ * @returns {CommitGateRunner} Runner that import and gate each call.
  */
-export function createNodeGateRunner(rootDir: string): GateRunner {
+export function createNodeGateRunner(rootDir: string): CommitGateRunner {
   return {
-    async runForFiles(relativePaths: readonly string[]): Promise<HealthReport> {
+    async runForFiles(relativePaths, commit): Promise<HealthReport> {
       const gates = await loadGates(path.join(rootDir, '.paw', 'gates'));
-      return executeGates(rootDir, relativePaths, gates, await nodeBlockOn(rootDir));
+      return executeGates(rootDir, relativePaths, gates, await nodeBlockOn(rootDir), commit);
     },
   };
 }

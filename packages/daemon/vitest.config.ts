@@ -24,7 +24,7 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts'],
+      include: ['src/**/*.{ts,js}'],
       exclude: ['src/main.ts', 'src/index.ts', 'src/infrastructure/model/sdkModel.ts', 'src/infrastructure/model/openLiveHerd.ts'],
       thresholds: {
         statements: 100,
