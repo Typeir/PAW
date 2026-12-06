@@ -121,7 +121,7 @@ function matchesGate(id: string, gateId: string): boolean {
  * @returns {boolean} True when covered (including `*`).
  */
 function matchesRule(rules: Set<string>, rule: string): boolean {
-  return rules.has('*') || rules.has(rule);
+  return rules.has('*') || rules.has(rule.toLowerCase());
 }
 
 /**

@@ -53,6 +53,17 @@ describe('parseIgnoreDirectives + isSuppressed', () => {
     expect(isSuppressed(d, 'file-length', 'max-lines')).toBe(true);
   });
 
+  it('matches rule ids case-insensitively', () => {
+    const d = parseIgnoreDirectives('/* paw:gate:jsdoc:MissingTag ignore */');
+    expect(isSuppressed(d, 'jsdoc', 'missingTag')).toBe(true);
+  });
+
+  it('applies a rule-scoped ignore-nextline to that rule only', () => {
+    const d = parseIgnoreDirectives('/* paw:gate:jsdoc:missing ignore-nextline */\nconst y = 2;');
+    expect(isSuppressed(d, 'jsdoc', 'missing', 2)).toBe(true);
+    expect(isSuppressed(d, 'jsdoc', 'other', 2)).toBe(false);
+  });
+
   it('applies ignore-nextline to the following line only', () => {
     const d = parseIgnoreDirectives('/* paw:gate:jsdoc ignore-nextline */\nconst y = 2;');
     expect(isSuppressed(d, 'jsdoc', 'missing', 2)).toBe(true);
