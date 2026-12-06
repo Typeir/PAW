@@ -42,9 +42,9 @@ export type GatePort =
 export type GateSeverity = 'critical' | 'warning';
 
 /**
- * A single quality gate. Implementations auto-discover from `.paw/gates/`.
+ * What every gate declares, however it finds.
  *
- * @interface QualityGate
+ * @interface GateDeclaration
  * @property {string} id - Unique kebab-case identifier.
  * @property {string} name - Human-readable display name.
  * @property {GatePort} port - Logical grouping.
@@ -52,14 +52,62 @@ export type GateSeverity = 'critical' | 'warning';
  * @property {string[]} appliesTo - File extensions this gate care about.
  * @property {string[]} [dependsOn] - Gate IDs that must run before this one.
  */
-export interface QualityGate {
+export interface GateDeclaration {
   readonly id: string;
   readonly name: string;
   readonly port: GatePort;
   readonly severity: GateSeverity;
   readonly appliesTo: string[];
   readonly dependsOn?: string[];
+}
+
+/**
+ * A gate that finds with its own code. Auto-discovered from `.paw/gates/`.
+ *
+ * @interface QualityGate
+ * @property {(context: GateContext) => Promise<GateResult>} check - Run the gate.
+ */
+export interface QualityGate extends GateDeclaration {
   check(context: GateContext): Promise<GateResult>;
+}
+
+/**
+ * Reads a tool's standard output. Throws when the output is not what the tool
+ * prints on a normal run.
+ *
+ * @callback ToolParser
+ * @param {string} stdout - Standard output of the tool.
+ * @returns {GateFinding[]} Findings; `file` absolute or relative to the project root.
+ */
+export type ToolParser = (stdout: string) => GateFinding[];
+
+/**
+ * Command a tool gate runs at the project root, without a shell.
+ *
+ * @interface GateTool
+ * @property {string} [package] - npm package in the project's `node_modules` that ships `bin`; omit to run `bin` from PATH.
+ * @property {string} bin - Command name.
+ * @property {(files: readonly string[]) => readonly string[]} args - Arguments for the given project-relative files.
+ * @property {'eslint' | 'tsc' | ToolParser} output - Built-in output format, or a parser.
+ * @property {number} [timeoutMs] - Time limit in milliseconds in a hook; default 5000.
+ */
+export interface GateTool {
+  readonly package?: string;
+  readonly bin: string;
+  args(files: readonly string[]): readonly string[];
+  readonly output: 'eslint' | 'tsc' | ToolParser;
+  readonly timeoutMs?: number;
+}
+
+/**
+ * A gate that finds by running a tool. Auto-discovered from `.paw/gates/`.
+ * Findings outside the files it was given are dropped.
+ *
+ * @interface ToolGate
+ * @property {GateTool} tool - Command and output format.
+ */
+export interface ToolGate extends GateDeclaration {
+  readonly tool: GateTool;
 }
 
 /**

@@ -59,14 +59,19 @@ export type {
 
 export type {
   GateContext,
+  GateDeclaration,
   GateFinding,
   GatePort,
   GateResult,
   GateStats,
   GateSeverity,
+  GateTool,
   HealthReport,
   QualityGate,
+  ToolGate,
+  ToolParser,
 } from './domain/gate.js';
+export { toolParser } from './domain/toolOutput.js';
 export { GATE_ERROR_RULE, GATE_FILE, SECRETS_GATE_ID, countGateFiles } from './domain/gate.js';
 
 export { readEscalation, validateConfig } from './domain/config.js';

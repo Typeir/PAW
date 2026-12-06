@@ -25,6 +25,7 @@ import {
 } from '@paw/core';
 import { nodeBlockOn } from './blockOn.js';
 import { GATE_FILE, executeGates } from './gateExec.js';
+import { HOOK_TOOL_MS, gateOf } from './gateModule.js';
 
 /**
  * Cached gate with file stats that validate it.
@@ -73,10 +74,10 @@ async function loadCached(
       continue;
     }
     const url = `${pathToFileURL(full).href}?v=${stat.mtimeMs}`;
-    const mod = (await import(url)) as { gate?: QualityGate };
-    if (mod.gate && typeof mod.gate.check === 'function') {
-      cache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, gate: mod.gate });
-      gates.push(mod.gate);
+    const gate = gateOf(await import(url), ({ tool }) => tool.timeoutMs ?? HOOK_TOOL_MS);
+    if (gate !== null) {
+      cache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, gate });
+      gates.push(gate);
     } else {
       cache.delete(file);
     }

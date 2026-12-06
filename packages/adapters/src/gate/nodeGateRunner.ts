@@ -20,10 +20,12 @@ import { pathToFileURL } from 'node:url';
 import type { GateRunner, HealthReport, QualityGate } from '@paw/core';
 import { nodeBlockOn } from './blockOn.js';
 import { GATE_FILE, executeGates } from './gateExec.js';
+import { PATIENT_TOOL_MS, gateOf } from './gateModule.js';
 
 /**
  * Discover and import gates under a gates directory. Skip module that no
- * export `gate` with `check` function.
+ * export `gate` with `check` function or `tool`. No hook waits, so a tool gets
+ * at least {@link PATIENT_TOOL_MS}.
  *
  * @param {string} gatesDir - Absolute `.paw/gates` path.
  * @returns {Promise<QualityGate[]>} The loaded gates.
@@ -35,9 +37,11 @@ async function loadGates(gatesDir: string): Promise<QualityGate[]> {
   const gates: QualityGate[] = [];
   for (const file of readdirSync(gatesDir).filter((f) => GATE_FILE.test(f))) {
     const url = pathToFileURL(path.join(gatesDir, file)).href;
-    const mod = (await import(url)) as { gate?: QualityGate };
-    if (mod.gate && typeof mod.gate.check === 'function') {
-      gates.push(mod.gate);
+    const gate = gateOf(await import(url), ({ tool }) =>
+      Math.max(tool.timeoutMs ?? 0, PATIENT_TOOL_MS),
+    );
+    if (gate !== null) {
+      gates.push(gate);
     }
   }
   return gates;
