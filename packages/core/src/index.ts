@@ -317,6 +317,8 @@ export type { HomeEnv } from './domain/pawHome.js';
 export { applyInit, readInitPlan } from './application/applyInit.js';
 export { configPathFor, ignorePathFor, pawIgnoreText, planInit } from './domain/initScaffold.js';
 export type { FileWrite, InitPlan } from './domain/initScaffold.js';
+export { applyPrune, readPrunePlan } from './application/pruneLegacy.js';
+export type { KeptFile, PrunePlan } from './domain/legacyLayout.js';
 
 export {
   PAW_CONFIG_VERSION,
@@ -340,6 +342,7 @@ export type {
   ConfigPort,
   FileReaderPort,
   FileSystemPort,
+  FileTreePort,
   GateRunner,
   HostConnector,
   LinterRunner,

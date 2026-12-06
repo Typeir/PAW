@@ -192,6 +192,16 @@ repository. Do not report "unverified" for anything a scratch repository can sho
 - **Console.** `--capture` renders a fixed 1280×800 window; an element below the fold does not
   show. Prove those by the jsdom tests and the regression snapshot, and say so.
 
+## Consumer `.paw/` layout
+
+- Attaching copies no framework code. `paw sync` re-applies init in merge mode and removes what the
+  pre-5.0 sync generated; the names are in
+  [packages/core/src/domain/legacyLayout.ts](packages/core/src/domain/legacyLayout.ts).
+- The prune matches exact generated names. Gates, plugins, and unknown files are kept and reported.
+  Compiled hooks stay while `.github/hooks/hooks.json` still runs them.
+- `.paw/healthCheckTypes.ts` holds the gate types a consumer's gates import. It belongs to the
+  consumer and is tracked there: `.paw/.gitignore` must not list it and the prune must not remove it.
+
 ## Conventions
 
 - Refusal messages name the offending thing and the verb that fixes it:

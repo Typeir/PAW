@@ -220,6 +220,41 @@ export function mergeConfig(
 }
 
 /**
+ * Config with keys removed.
+ *
+ * @interface ConfigDrop
+ * @property {readonly string[]} dropped - Keys that were present and removed.
+ * @property {string} content - Re-stamped config text; the input when no key was present.
+ */
+export interface ConfigDrop {
+  readonly dropped: readonly string[];
+  readonly content: string;
+}
+
+/**
+ * Remove top-level keys from config text; keep every other key.
+ *
+ * @param {string} text - Config file contents; empty when absent.
+ * @param {readonly string[]} keys - Keys to remove.
+ * @returns {ConfigDrop} Keys removed and resulting text.
+ * @throws {Error} Config present but unreadable.
+ */
+export function dropConfigKeys(text: string, keys: readonly string[]): ConfigDrop {
+  if (text.trim() === '') {
+    return { dropped: [], content: text };
+  }
+  const config = mergeConfig(parse(text), {});
+  const dropped = keys.filter((key) => Object.hasOwn(config, key));
+  if (dropped.length === 0) {
+    return { dropped, content: text };
+  }
+  for (const key of dropped) {
+    delete config[key];
+  }
+  return { dropped, content: stampConfig(config) };
+}
+
+/**
  * Return refusal reason with actions operator can take (`--merge` / `--override`).
  *
  * @param {InitConflict} conflict - What was found.

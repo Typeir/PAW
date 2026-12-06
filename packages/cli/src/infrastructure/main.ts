@@ -37,7 +37,7 @@ import { runModules } from './commands/modules.js';
 import { runTasks } from './commands/tasks.js';
 import { runDaemonCommand } from './commands/daemonCommand.js';
 import { runGates } from './commands/gates.js';
-import { runInit } from './commands/init.js';
+import { runInit, runSync } from './commands/init.js';
 import { runViolations } from './commands/violations.js';
 import { runHookCommand } from './commands/hookCommand.js';
 import { runPawd } from './commands/pawd.js';
@@ -101,7 +101,7 @@ async function main(): Promise<number> {
     return runInit(rest, print, mode);
   }
   if (command === 'sync') {
-    return runInit(rest, print, 'merge');
+    return runSync(rest, print);
   }
   if (command === 'violations') {
     return runViolations(rest, print);

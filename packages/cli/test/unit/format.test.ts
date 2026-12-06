@@ -28,6 +28,7 @@ import {
   formatGateReport,
   formatHelp,
   formatHerd,
+  formatLegacyPrune,
   formatPlanDoctor,
   formatProof,
   formatProviders,
@@ -636,6 +637,28 @@ describe('formatProof', () => {
       'targets: 1 proved · 0 unproved · 1 with open violations',
       '  ✗ member 1 (cart) — src/cart.ts holds 2 open violation(s): no-console',
     ]);
+  });
+});
+
+describe('formatLegacyPrune', () => {
+  const plan = {
+    removes: ['.paw/gateWrapper.ts'],
+    emptyDirs: ['.paw/hooks'],
+    kept: [{ path: '.paw/hooks/mine.mjs', reason: 'not written by PAW' }],
+    droppedKeys: ['runners'],
+    config: '{}',
+  };
+
+  it('names every removed file and key, and every kept file with its reason', () => {
+    expect(formatLegacyPrune(plan, false)).toEqual([
+      '  removed .paw/gateWrapper.ts',
+      '  removed key "runners" from .paw/config.json',
+      '  kept .paw/hooks/mine.mjs — not written by PAW',
+    ]);
+  });
+
+  it('says would remove on a dry run', () => {
+    expect(formatLegacyPrune(plan, true)[0]).toBe('  would remove .paw/gateWrapper.ts');
   });
 });
 

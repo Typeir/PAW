@@ -21,6 +21,7 @@ import type {
   HealthReport,
   MemberProof,
   ModuleStatus,
+  PrunePlan,
   RoleDoctorRow,
   WorkEdge,
   WorkTaskDetail,
@@ -98,7 +99,8 @@ export function formatHelp(color = false): string[] {
     '  gates [--staged] [files…]      run the quality gates on changed files, report violations',
     '  init [--merge|--override]      set up PAW in this repository: .paw/config.json, .paw/.gitignore,',
     '                                 and a git pre-commit hook that runs paw gates --staged',
-    '  sync                           re-run init, keeping existing config',
+    '  sync [--dry-run]               re-run init, keeping existing config, and remove files an older',
+    '                                 PAW copied into .paw/; files PAW did not write are kept',
     '  violations [list|prune [file]] list recorded violations, or clear them',
     '  config [show|bind|unbind|model] …  show role bindings, bind or unbind a role, or declare a',
     '                                 model: config model <id> --context N --max-output N --cost <tier>',
@@ -416,6 +418,22 @@ export function formatViolations(result: { violations?: Violation[] } | null): s
     lines.push(`  …and ${violations.length - shown} more`);
   }
   return lines;
+}
+
+/**
+ * Render what `paw sync` removed from an older `.paw/` layout, and what it kept.
+ *
+ * @param {PrunePlan} plan - Plan from `applyPrune` or `readPrunePlan`.
+ * @param {boolean} dryRun - Plan was not executed.
+ * @returns {string[]} Terminal lines; empty when nothing was found.
+ */
+export function formatLegacyPrune(plan: PrunePlan, dryRun: boolean): string[] {
+  const verb = dryRun ? 'would remove' : 'removed';
+  return [
+    ...plan.removes.map((path) => `  ${verb} ${path}`),
+    ...plan.droppedKeys.map((key) => `  ${verb} key "${key}" from .paw/config.json`),
+    ...plan.kept.map((file) => `  kept ${file.path} — ${file.reason}`),
+  ];
 }
 
 /**

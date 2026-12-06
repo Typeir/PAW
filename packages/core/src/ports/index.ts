@@ -219,6 +219,21 @@ export interface FileSystemPort {
 }
 
 /**
+ * List and remove files, for one flow that deletes: prune pre-5.0 leftovers
+ * from `.paw/`. Separate from {@link FileSystemPort}.
+ *
+ * @interface FileTreePort
+ * @property {(dir: string) => Promise<readonly string[]>} listFiles - Files under directory, recursive, relative to it, `/`-separated; empty when it not exist. Links not followed.
+ * @property {(path: string) => Promise<void>} removeFile - Delete file; no-op when it not exist.
+ * @property {(dir: string) => Promise<void>} removeEmptyDir - Delete directory when empty; no-op when it not exist or holds anything.
+ */
+export interface FileTreePort {
+  listFiles(dir: string): Promise<readonly string[]>;
+  removeFile(path: string): Promise<void>;
+  removeEmptyDir(dir: string): Promise<void>;
+}
+
+/**
  * Provider credentials. Never log, never echo, never return material to
  * any caller outside daemon model layer. Backends: OS keychain, encrypted
  * vault, external manager — see 13-decision-keyring.

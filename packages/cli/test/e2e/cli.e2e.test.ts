@@ -375,6 +375,54 @@ describe('cli config model remove (e2e)', () => {
   });
 });
 
+describe('cli sync (e2e)', () => {
+  /** Consumer git repository holding pre-5.0 leftovers beside its own files. */
+  const legacyRepo = (): string => {
+    const root = repoWithConfig({ runners: { '.gate.ts': 'tsx' }, surface: 'all' });
+    git(root, 'init', '-q');
+    mkdirSync(join(root, '.paw', 'hooks', '_lib'), { recursive: true });
+    mkdirSync(join(root, '.paw', 'gates'));
+    for (const file of [
+      'gateWrapper.ts',
+      'healthCheckTypes.ts',
+      'gates/mine.gate.ts',
+      'hooks/preToolUse.mjs',
+      'hooks/_lib/chunk-2HYCHHHY.mjs',
+    ]) {
+      writeFileSync(join(root, '.paw', file), 'x', 'utf8');
+    }
+    return root;
+  };
+
+  it('removes pre-5.0 leftovers, keeps gates and their tracked types, and then finds nothing', async () => {
+    const root = legacyRepo();
+    const first = await runCliIn(root, 'sync');
+    expect(first.code).toBe(0);
+    expect(first.stdout).toContain('  removed .paw/gateWrapper.ts');
+    expect(first.stdout).toContain('  removed key "runners" from .paw/config.json');
+    expect(existsSync(join(root, '.paw', 'hooks'))).toBe(false);
+    expect(existsSync(join(root, '.paw', 'gateWrapper.ts'))).toBe(false);
+    expect(existsSync(join(root, '.paw', 'gates', 'mine.gate.ts'))).toBe(true);
+    const config = JSON.parse(readFileSync(join(root, '.paw', 'config.json'), 'utf8'));
+    expect(config).toMatchObject({ surface: 'all', gatesDir: '.paw/gates' });
+    expect(config).not.toHaveProperty('runners');
+    expect(git(root, 'status', '--porcelain', '-uall')).toContain('.paw/healthCheckTypes.ts');
+
+    const second = await runCliIn(root, 'sync');
+    expect(second.code).toBe(0);
+    expect(second.stdout).not.toContain('prune:');
+  }, 60000);
+
+  it('removes nothing on --dry-run', async () => {
+    const root = legacyRepo();
+    const { stdout, code } = await runCliIn(root, 'sync', '--dry-run');
+    expect(code).toBe(0);
+    expect(stdout).toContain('  would remove .paw/hooks/preToolUse.mjs');
+    expect(existsSync(join(root, '.paw', 'hooks', 'preToolUse.mjs'))).toBe(true);
+    expect(readFileSync(join(root, '.paw', 'config.json'), 'utf8')).toContain('runners');
+  }, 60000);
+});
+
 describe('cli modules install (e2e)', () => {
   /** Local git repo standing in for the paw-agile remote, shipping one skill on `main`. */
   const moduleSource = (): string => {
