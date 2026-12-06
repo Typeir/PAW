@@ -21,7 +21,7 @@ import type { ConfigPort, StorePort, Violation } from '@paw/core';
 import { sql } from 'kysely';
 import type { SqlDriver } from './driver.js';
 import { createKysely, type Database } from './kyselyDialect.js';
-import { STORE_SCHEMA_SQL } from './schema.js';
+import { COPY_LEGACY_SQL, LEGACY_COLUMN, RETIRE_LEGACY_SQL, STORE_SCHEMA_SQL } from './schema.js';
 
 /** Selected violation row, before map back to domain shape. */
 type ViolationRow = Pick<
@@ -50,6 +50,25 @@ function toViolation(row: ViolationRow): Violation {
 }
 
 /**
+ * Bring a database to the current schema. A pre-5.0 `violations` table is kept
+ * as `violations_pre5` and its rows are copied.
+ *
+ * @param {SqlDriver} driver - Engine binding to execute against.
+ */
+function applySchema(driver: SqlDriver): void {
+  const columns = driver.all('PRAGMA table_info(violations)').map((column) => column.name);
+  if (!columns.includes(LEGACY_COLUMN)) {
+    driver.exec(STORE_SCHEMA_SQL);
+    return;
+  }
+  driver.exec('BEGIN');
+  driver.exec(RETIRE_LEGACY_SQL);
+  driver.exec(STORE_SCHEMA_SQL);
+  driver.exec(COPY_LEGACY_SQL);
+  driver.exec('COMMIT');
+}
+
+/**
  * Create store backed by SQL engine. Schema apply on creation; fresh
  * database and existing one both ready to use on return.
  *
@@ -57,7 +76,7 @@ function toViolation(row: ViolationRow): Violation {
  * @returns {StorePort & ConfigPort} Store.
  */
 export function createSqlStore(driver: SqlDriver): StorePort & ConfigPort {
-  driver.exec(STORE_SCHEMA_SQL);
+  applySchema(driver);
   const db = createKysely(driver);
   const now = sql<string>`datetime('now')`;
 

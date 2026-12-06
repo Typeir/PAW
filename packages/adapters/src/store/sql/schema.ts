@@ -25,6 +25,29 @@
  */
 
 /**
+ * Column only the pre-5.0 `violations` table has. It is NOT NULL without a
+ * default, so no row of this store fits that table.
+ */
+export const LEGACY_COLUMN = 'hook_event';
+
+/**
+ * Move the pre-5.0 `violations` table out of the way. Apply before
+ * {@link STORE_SCHEMA_SQL}.
+ */
+export const RETIRE_LEGACY_SQL = `
+DROP INDEX IF EXISTS idx_violations_open;
+ALTER TABLE violations RENAME TO violations_pre5;
+`;
+
+/**
+ * Copy the retired rows into the new table. Apply after {@link STORE_SCHEMA_SQL}.
+ */
+export const COPY_LEGACY_SQL = `
+INSERT INTO violations (id, file_path, rule, message, indirect_fix, session_id, resolved_at)
+  SELECT id, file_path, rule, message, indirect_fix, session_id, resolved_at FROM violations_pre5;
+`;
+
+/**
  * Idempotent DDL for store. Applied on every open; fresh database and
  * existing one converge to same shape.
  */

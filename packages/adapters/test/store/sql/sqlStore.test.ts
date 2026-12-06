@@ -130,6 +130,24 @@ describe.each(DRIVERS)('createSqlStore over %s', (_name, open) => {
     expect(await store.outstanding()).toEqual([]);
   });
 
+  it('takes over a pre-5.0 database, keeping its rows and its old table', async () => {
+    const old = await open();
+    old.exec(`CREATE TABLE violations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, file_path TEXT NOT NULL, rule TEXT NOT NULL,
+      message TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'error', hook_event TEXT NOT NULL,
+      session_id TEXT, resolved_at TEXT, indirect_fix INTEGER NOT NULL DEFAULT 0,
+      memory_type_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+      CREATE INDEX idx_violations_open ON violations(file_path, session_id) WHERE resolved_at IS NULL;
+      INSERT INTO violations (file_path, rule, message, hook_event, memory_type_id)
+        VALUES ('src/old.ts', 'r', 'm', 'PostToolUse', 1);`);
+    for (const taken of [createSqlStore(old), createSqlStore(old)]) {
+      await taken.raise([v()], 'sess-1');
+      expect((await taken.unresolvedFor('sess-1')).map((r) => r.filePath)).toEqual(['src/old.ts', 'src/a.ts']);
+      await taken.prune('src/a.ts');
+    }
+    expect(old.all('SELECT hook_event FROM violations_pre5')).toEqual([{ hook_event: 'PostToolUse' }]);
+  });
+
   it('reads back config it wrote', async () => {
     await store.setConfig('paw.enabled', 'false');
     expect(await store.getConfig('paw.enabled')).toBe('false');
