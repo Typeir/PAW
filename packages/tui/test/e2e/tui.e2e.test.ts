@@ -95,7 +95,7 @@ describe('tui (e2e)', () => {
     expect(code).toBe(0);
     expect(stdout).toContain('── connectors ──');
     expect(stdout).toContain('enabled');
-    expect(stdout).toContain('tsc (linter)');
+    expect(stdout).toContain('claude-hooks (host)');
     expect(stdout).toContain('cli: paw connectors');
   });
 

@@ -199,11 +199,6 @@ and are read per run, so enabling one takes effect on the next edit with no rest
 | Id | Kind | What enabling does |
 | --- | --- | --- |
 | `copilot-hooks` | host | Bridges Copilot editor-agent hook events into the enforcement loop. |
-| `tsc` | linter | Type errors on touched files become deferred violations. |
-| `eslint` | linter | Lint findings on touched files become deferred violations. |
-
-Linter findings are **always deferred** (`indirectFix`): they nudge on the next tool call, never deny
-one, and clear in any order. Only a critical gate finding blocks.
 
 ---
 
@@ -223,7 +218,7 @@ electron, installer, cosmetics. Live host data over an authenticated `wss` wire;
 name-constrained local CA. BYOK model egress through the SDK runtime, with scoped provider envs and real
 token counts. Swarm release from the console (approved at the owning terminal), live per-member herd
 states, file-context attachment, plan create/delete, the log ring with JSONL persistence, the provider
-roster (key-free), the connector catalogue, and linter connectors reporting deferred violations.
+roster (key-free), and the connector catalogue.
 
 **Planned:**
 - **Gates view** — needs a control-gated endpoint that runs `GateRunner.runForFiles` daemon-side.

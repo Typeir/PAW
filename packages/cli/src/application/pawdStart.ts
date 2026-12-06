@@ -3,8 +3,8 @@
  *
  * @fileoverview Composition brings one resident enforcement daemon up for one
  * project root. Assemble the daemon's components once — violation store, warm
- * gate cache, exempt-tool and ignore policy, host connectors, linter
- * connectors — write handshake token, serve them over socket via
+ * gate cache, exempt-tool and ignore policy, host connectors,
+ * detached gates — write handshake token, serve them over socket via
  * {@link serveEnforcement} (doc 10 §2, §8). Invoked by an autostart spawn.
  *
  * Gates, `.pawignore`, and `blockOn` are read per run. The

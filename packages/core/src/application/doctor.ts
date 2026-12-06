@@ -55,6 +55,24 @@ function strayBindings(registry: RoleRegistry): ConfigProblem[] {
 }
 
 /**
+ * Connector ids of the linters that are gates since 5.0.
+ */
+const FORMER_LINTERS: ReadonlySet<string> = new Set(['eslint', 'tsc']);
+
+/**
+ * What a declared connector the catalogue does not hold needs.
+ *
+ * @param {string} id - Connector id.
+ * @returns {string} The problem and the verb that removes the id.
+ */
+function unknownConnector(id: string): string {
+  const remove = `paw connectors disable ${id}`;
+  return FORMER_LINTERS.has(id)
+    ? `"${id}" no longer runs as a connector; add .paw/gates/${id}.gate.mjs (docs/16-linters-as-gates.md in PAW), then ${remove}`
+    : `unknown connector "${id}"; remove it with ${remove}`;
+}
+
+/**
  * One problem per declared connector the catalogue does not hold, and one for a
  * `modules` key. A candidate that is not an object yields none.
  *
@@ -68,7 +86,7 @@ function leftoverEntries(config: unknown): ConfigProblem[] {
   const document = config as ConfigDocument;
   const connectors = unknownConnectorIds(document).map((id) => ({
     field: `connectors.${id}`,
-    message: `unknown connector "${id}"; remove it with paw connectors disable ${id}`,
+    message: unknownConnector(id),
   }));
   return 'modules' in document
     ? [

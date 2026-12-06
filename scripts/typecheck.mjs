@@ -2,13 +2,14 @@
  * PAW typecheck runner
  *
  * @fileoverview Runs the `typecheck` script of every package under `packages/`.
- * Exits 1 when any package fails, after all have run.
+ * A directory without a `package.json` is no package. Exits 1 when any package
+ * fails, after all have run.
  *
  * @module @paw/scripts/typecheck
  */
 
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,5 +36,6 @@ function typechecks(name) {
 
 const failed = readdirSync(packages, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
+  .filter((entry) => existsSync(join(packages, entry.name, 'package.json')))
   .filter((entry) => !typechecks(entry.name));
 process.exit(failed.length === 0 ? 0 : 1);

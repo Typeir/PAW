@@ -41,10 +41,10 @@ const configClient = (over: Partial<ConfigClient> = {}): ConfigClient => ({
       enabled: true,
     },
     {
-      id: 'tsc',
-      kind: 'linter',
-      title: 'TypeScript',
-      description: 'Type errors.',
+      id: 'claude-hooks',
+      kind: 'host',
+      title: 'Claude Code',
+      description: 'Claude events.',
       enabled: false,
     },
   ],
@@ -229,16 +229,16 @@ describe('ConnectorsView', () => {
     const setConnector = vi.fn(async () => ({ ok: true }));
     const connectors = vi.fn(async () => [
       {
-        id: 'tsc',
-        kind: 'linter',
-        title: 'TypeScript',
-        description: 'Type errors.',
+        id: 'claude-hooks',
+        kind: 'host',
+        title: 'Claude Code',
+        description: 'Claude events.',
         enabled: false,
       },
     ]);
     renderConnectors(configClient({ setConnector, connectors }));
     await userEvent.click(await screen.findByRole('button', { name: 'enable' }));
-    expect(setConnector).toHaveBeenCalledWith('tsc', true);
+    expect(setConnector).toHaveBeenCalledWith('claude-hooks', true);
     await waitFor(() => expect(connectors).toHaveBeenCalledTimes(2));
   });
 

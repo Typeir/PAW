@@ -92,12 +92,12 @@ describe('formatHelp', () => {
 describe('formatConnectors', () => {
   it('counts what is enabled and marks every row', () => {
     const lines = formatConnectors([
-      { id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'type errors', enabled: true },
-      { id: 'eslint', kind: 'linter', title: 'ESLint', description: 'lint findings', enabled: false },
+      { id: 'claude-hooks', kind: 'host', title: 'Claude Code', description: 'claude events', enabled: true },
+      { id: 'copilot-hooks', kind: 'host', title: 'Copilot', description: 'copilot events', enabled: false },
     ]);
     expect(lines[0]).toBe('connectors: 1 of 2 enabled');
-    expect(lines[1]).toBe('  on  tsc · linter · type errors');
-    expect(lines[2]).toBe('  off eslint · linter · lint findings');
+    expect(lines[1]).toBe('  on  claude-hooks · host · claude events');
+    expect(lines[2]).toBe('  off copilot-hooks · host · copilot events');
   });
 });
 

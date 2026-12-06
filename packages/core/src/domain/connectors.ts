@@ -3,8 +3,7 @@
  *
  * @fileoverview The connector catalogue this build ships, baked in; there is
  * no vendor endpoint. A `host` connector bridges editor-agent hooks into the
- * loop; a `linter` runs a tool during enforcement and records deferred
- * violations. Enabled ids live in the config `connectors` array.
+ * loop. Enabled ids live in the config `connectors` array.
  *
  * @module @paw/core/domain/connectors
  * @version 0.0.0
@@ -17,14 +16,14 @@ import type { ConfigDocument } from './config.js';
 /**
  * What a connector is to the loop.
  */
-export type ConnectorKind = 'host' | 'linter';
+export type ConnectorKind = 'host';
 
 /**
  * One catalogue entry.
  *
  * @interface ConnectorEntry
  * @property {string} id - Stable id, the value stored in config.
- * @property {ConnectorKind} kind - Host bridge or linter.
+ * @property {ConnectorKind} kind - Host bridge.
  * @property {string} title - Display name.
  * @property {string} description - One line of what enabling does.
  */
@@ -53,18 +52,6 @@ export const VENDOR_CONNECTORS: readonly ConnectorEntry[] = [
     kind: 'host',
     title: 'Claude Code hooks',
     description: 'Bridges Claude Code hook events into the enforcement loop.',
-  },
-  {
-    id: 'tsc',
-    kind: 'linter',
-    title: 'TypeScript compiler',
-    description: 'Type errors on touched files become deferred violations.',
-  },
-  {
-    id: 'eslint',
-    kind: 'linter',
-    title: 'ESLint',
-    description: 'Lint findings on touched files become deferred violations.',
   },
 ];
 
@@ -107,7 +94,7 @@ export function unknownConnectorIds(config: ConfigDocument): string[] {
  *
  * @interface ConnectorRosterRow
  * @property {string} id - Stable id.
- * @property {ConnectorKind} kind - Host bridge or linter.
+ * @property {ConnectorKind} kind - Host bridge.
  * @property {string} title - Display name.
  * @property {string} description - One line of what enabling does.
  * @property {boolean} enabled - Whether the config enables it.

@@ -160,17 +160,17 @@ describe('configControl', () => {
 
     it('enables a connector, writes the document, and returns the enabled ids', async () => {
       const doc = fakeDoc();
-      const res = await enable(doc.port, { body: { id: 'tsc' } });
+      const res = await enable(doc.port, { body: { id: 'claude-hooks' } });
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ ok: true, connectors: ['tsc'] });
-      expect(doc.get().connectors).toEqual(['tsc']);
+      expect(res.body).toMatchObject({ ok: true, connectors: ['claude-hooks'] });
+      expect(doc.get().connectors).toEqual(['claude-hooks']);
     });
 
     it('disables by body or by query', async () => {
-      const doc = fakeDoc({ connectors: ['tsc', 'eslint'] });
-      expect(await disable(doc.port, { body: { id: 'tsc' } })).toMatchObject({ status: 200 });
-      expect(doc.get().connectors).toEqual(['eslint']);
-      const byQuery = await disable(doc.port, { query: new URLSearchParams('id=eslint') });
+      const doc = fakeDoc({ connectors: ['claude-hooks', 'copilot-hooks'] });
+      expect(await disable(doc.port, { body: { id: 'claude-hooks' } })).toMatchObject({ status: 200 });
+      expect(doc.get().connectors).toEqual(['copilot-hooks']);
+      const byQuery = await disable(doc.port, { query: new URLSearchParams('id=copilot-hooks') });
       expect(byQuery).toMatchObject({ status: 200 });
       expect(doc.get().connectors).toEqual([]);
     });

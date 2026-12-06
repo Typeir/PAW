@@ -89,11 +89,11 @@ describe('MENU', () => {
 describe('connectorLines', () => {
   it('marks each entry with its enabled state', () => {
     const lines = connectorLines([
-      { id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'type errors', enabled: true },
+      { id: 'claude-hooks', kind: 'host', title: 'Claude Code', description: 'claude events', enabled: true },
       { id: 'claude-hooks', kind: 'host', title: 'Claude Code hooks', description: 'bridges hooks', enabled: false },
     ]);
     expect(lines[0]).toBe('1 of 2 enabled');
-    expect(lines[2]).toBe('  ✓ tsc (linter) — type errors');
+    expect(lines[2]).toBe('  ✓ claude-hooks (host) — claude events');
     expect(lines[3]).toBe('  · claude-hooks (host) — bridges hooks');
   });
 });

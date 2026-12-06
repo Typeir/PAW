@@ -213,7 +213,8 @@ repository. Do not report "unverified" for anything a scratch repository can sho
   consumer and is tracked there: `.paw/.gitignore` must not list it and the prune must not remove it.
 - PAW has no work-tracker backends and no modules. `paw doctor` reports each id in `connectors`
   that the catalogue does not hold, and a `modules` key; it exits 1 and changes nothing.
-  `paw connectors disable <id>` removes such an id. `.paw/tasks.json`, `.paw/openproject.*`,
+  For `eslint` and `tsc` it names the gate that replaces them. `paw connectors disable <id>` removes
+  one such id and keeps the others. `.paw/tasks.json`, `.paw/openproject.*`,
   `.paw/modules/`, and skills a module copied into `.claude/skills/` are the consumer's files: PAW
   does not delete them.
 

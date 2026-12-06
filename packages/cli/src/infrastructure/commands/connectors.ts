@@ -3,8 +3,7 @@
  *
  * @fileoverview `paw connectors [enable|disable <id>]`: list the connector
  * catalogue with each entry's enabled state, or edit that state in
- * `.paw/config.json`. Enabled linter connectors are read per hook run, so a
- * change here takes effect on the next edit without restarting pawd.
+ * `.paw/config.json`.
  *
  * @module @paw/cli/infrastructure/commands/connectors
  * @version 0.0.0

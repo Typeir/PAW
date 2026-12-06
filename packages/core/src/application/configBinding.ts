@@ -13,6 +13,7 @@ import type { ConfigDocument } from '../domain/config.js';
 import {
   VENDOR_CONNECTORS,
   enabledConnectorIds,
+  unknownConnectorIds,
 } from '../domain/connectors.js';
 import type { CostClass, ModelCapabilities } from '../domain/role.js';
 import { BUILTIN_ROLES } from './builtinRoles.js';
@@ -122,7 +123,8 @@ export function setBinding(config: ConfigDocument, roleId: string, modelId: stri
 }
 
 /**
- * Enable a catalogued connector. An unknown id is refused. Idempotent.
+ * Enable a catalogued connector. An unknown id is refused; unknown ids already
+ * declared stay. Idempotent.
  *
  * @param {ConfigDocument} config - The config document.
  * @param {string} id - Connector id.
@@ -136,15 +138,13 @@ export function enableConnector(config: ConfigDocument, id: string): ConfigEdit 
       reason: `unknown connector "${id}"; known: ${VENDOR_CONNECTORS.map((c) => c.id).join(', ')}`,
     };
   }
-  const current = enabledConnectorIds(config);
-  return {
-    ok: true,
-    config: { ...config, connectors: current.includes(id) ? current : [...current, id] },
-  };
+  const declared = [...enabledConnectorIds(config), ...unknownConnectorIds(config)];
+  return { ok: true, config: { ...config, connectors: [...new Set([...declared, id])] } };
 }
 
 /**
- * Disable a connector. Disabling one that is not enabled is a no-op edit. A
+ * Disable a connector, catalogued or not; every other declared id stays.
+ * Disabling one that is not declared is a no-op edit. A
  * host bridge named only by the legacy singular `connector` field is cleared
  * from that field too, or it would come straight back on the next read.
  *
@@ -155,7 +155,9 @@ export function enableConnector(config: ConfigDocument, id: string): ConfigEdit 
 export function disableConnector(config: ConfigDocument, id: string): ConfigEdit {
   const next: ConfigDocument = {
     ...config,
-    connectors: enabledConnectorIds(config).filter((cid) => cid !== id),
+    connectors: [...enabledConnectorIds(config), ...unknownConnectorIds(config)].filter(
+      (cid) => cid !== id,
+    ),
   };
   if (config.connector === id) {
     const { connector: _dropped, ...rest } = next;

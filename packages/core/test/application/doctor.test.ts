@@ -97,7 +97,7 @@ describe('runDoctor', () => {
 
   it('names each declared connector the catalogue does not hold, with the verb that removes it', () => {
     const rep = runDoctor(
-      { ...goodConfig, connectors: ['tsc', 'taiga', 'openproject'] },
+      { ...goodConfig, connectors: ['claude-hooks', 'taiga', 'openproject'] },
       boundRegistry,
       KNOWN,
     );
@@ -112,6 +112,17 @@ describe('runDoctor', () => {
         message: 'unknown connector "openproject"; remove it with paw connectors disable openproject',
       },
     ]);
+  });
+
+  it('names the gate that replaces a former linter connector', () => {
+    const rep = runDoctor({ ...goodConfig, connectors: ['eslint', 'tsc'] }, boundRegistry, KNOWN);
+    expect(rep.ok).toBe(false);
+    expect(rep.config).toEqual(
+      ['eslint', 'tsc'].map((id) => ({
+        field: `connectors.${id}`,
+        message: `"${id}" no longer runs as a connector; add .paw/gates/${id}.gate.mjs (docs/16-linters-as-gates.md in PAW), then paw connectors disable ${id}`,
+      })),
+    );
   });
 
   it('reports a leftover modules key after the unknown connectors, even when it is empty', () => {

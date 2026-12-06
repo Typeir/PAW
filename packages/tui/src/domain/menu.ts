@@ -172,7 +172,7 @@ export const MENU: readonly MenuEntry[] = [
   {
     id: 'connectors',
     label: 'connectors',
-    hint: 'which connectors are on — host bridges and linters',
+    hint: 'which host connectors are on',
     cli: 'paw connectors',
   },
   { id: 'quit', label: 'quit', hint: 'leave', cli: null },

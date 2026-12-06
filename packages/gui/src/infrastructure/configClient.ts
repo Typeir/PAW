@@ -92,7 +92,7 @@ export interface ProviderRow {
  *
  * @interface ConnectorRow
  * @property {string} id - Stable connector id.
- * @property {string} kind - `host` bridge or `linter`.
+ * @property {string} kind - `host` bridge.
  * @property {string} title - Display name.
  * @property {string} description - What enabling it does.
  * @property {boolean} enabled - Whether the repo config enables it.

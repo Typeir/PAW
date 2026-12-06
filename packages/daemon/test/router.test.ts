@@ -523,7 +523,7 @@ describe('the write pipeline', () => {
 
 describe('the connector roster', () => {
   it('serves the catalogue with enabled state when the daemon supplies one', async () => {
-    const roster = [{ id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'x', enabled: true }];
+    const roster = [{ id: 'claude-hooks', kind: 'host', title: 'Claude Code', description: 'x', enabled: true }];
     const res = await route(req('/api/connectors'), { ...deps, connectors: () => roster });
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body)).toEqual(roster);
