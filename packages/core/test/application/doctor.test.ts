@@ -95,44 +95,41 @@ describe('runDoctor', () => {
     ]);
   });
 
-  it('names each declared connector the catalogue does not hold, with the verb that removes it', () => {
+  it.each([[['claude-hooks', 'taiga']], [[]], ['eslint']])(
+    'reports a leftover connectors key once, whatever it holds: %j',
+    (connectors) => {
+      const rep = runDoctor({ ...goodConfig, connectors }, boundRegistry, KNOWN);
+      expect(rep.ok).toBe(false);
+      expect(rep.config).toEqual([
+        {
+          field: 'connectors',
+          message:
+            'this PAW has no connector list; delete the "connectors" key from the config file and keep "connector"',
+        },
+      ]);
+    },
+  );
+
+  it('names the gate that replaces each former linter connector', () => {
     const rep = runDoctor(
-      { ...goodConfig, connectors: ['claude-hooks', 'taiga', 'openproject'] },
+      { ...goodConfig, connectors: ['tsc', 'claude-hooks', 'eslint'] },
       boundRegistry,
       KNOWN,
     );
-    expect(rep.ok).toBe(false);
-    expect(rep.config).toEqual([
-      {
-        field: 'connectors.taiga',
-        message: 'unknown connector "taiga"; remove it with paw connectors disable taiga',
-      },
-      {
-        field: 'connectors.openproject',
-        message: 'unknown connector "openproject"; remove it with paw connectors disable openproject',
-      },
+    expect(rep.config.map((problem) => problem.field)).toEqual([
+      'connectors.eslint',
+      'connectors.tsc',
+      'connectors',
     ]);
-  });
-
-  it('names the gate that replaces a former linter connector', () => {
-    const rep = runDoctor({ ...goodConfig, connectors: ['eslint', 'tsc'] }, boundRegistry, KNOWN);
-    expect(rep.ok).toBe(false);
-    expect(rep.config).toEqual(
-      ['eslint', 'tsc'].map((id) => ({
-        field: `connectors.${id}`,
-        message: `"${id}" no longer runs as a connector; add .paw/gates/${id}.gate.mjs (docs/16-linters-as-gates.md in PAW), then paw connectors disable ${id}`,
-      })),
+    expect(rep.config[0].message).toBe(
+      '"eslint" no longer runs as a connector; add .paw/gates/eslint.gate.mjs (docs/16-linters-as-gates.md in PAW)',
     );
   });
 
-  it('reports a leftover modules key after the unknown connectors, even when it is empty', () => {
-    const rep = runDoctor(
-      { ...goodConfig, connectors: ['rally'], modules: [] },
-      boundRegistry,
-      KNOWN,
-    );
+  it('reports a leftover modules key after the connectors key, even when it is empty', () => {
+    const rep = runDoctor({ ...goodConfig, modules: [], connectors: [] }, boundRegistry, KNOWN);
     expect(rep.ok).toBe(false);
-    expect(rep.config.map((problem) => problem.field)).toEqual(['connectors.rally', 'modules']);
+    expect(rep.config.map((problem) => problem.field)).toEqual(['connectors', 'modules']);
     expect(rep.config[1].message).toBe(
       'this PAW has no modules; delete the "modules" key from the config file',
     );

@@ -26,7 +26,6 @@ import {
   type Violation,
 } from '@paw/core';
 import type {
-  ConnectorRosterRow,
   DoctorReport,
   HealthReport,
 } from '@paw/core';
@@ -110,7 +109,6 @@ export type ActionId =
   | 'gates'
   | 'daemon'
   | 'config'
-  | 'connectors'
   | 'quit';
 
 /**
@@ -169,31 +167,8 @@ export const MENU: readonly MenuEntry[] = [
     hint: 'role → model bindings and declared models in .paw/config.json',
     cli: 'paw config',
   },
-  {
-    id: 'connectors',
-    label: 'connectors',
-    hint: 'which host connectors are on',
-    cli: 'paw connectors',
-  },
   { id: 'quit', label: 'quit', hint: 'leave', cli: null },
 ];
-
-/**
- * Render the connector catalogue with each entry's enabled state.
- *
- * @param {readonly ConnectorRosterRow[]} roster - Catalogue with enabled state.
- * @returns {string[]} Panel lines.
- */
-export function connectorLines(roster: readonly ConnectorRosterRow[]): string[] {
-  return [
-    `${roster.filter((row) => row.enabled).length} of ${roster.length} enabled`,
-    '',
-    ...roster.map(
-      (row) =>
-        `  ${row.enabled ? '✓' : '·'} ${row.id} (${row.kind}) — ${row.description}`,
-    ),
-  ];
-}
 
 /**
  * Doctor lines: readiness, config problems, one row per role.

@@ -26,7 +26,6 @@ import { intro, isCancel, log, note, outro, select, spinner } from '@clack/promp
 import {
   BUILTIN_ROLES,
   buildRegistry,
-  connectorRoster,
   dispatchSwarm,
   memberCount,
   planKey,
@@ -50,7 +49,6 @@ import {
   MENU,
   configEditFor,
   configLines,
-  connectorLines,
   daemonLines,
   doctorLines,
   gatesLines,
@@ -327,9 +325,6 @@ async function runAction(
       await rpcCall(endpoint, token, 'violations.prune', {});
     }
     return daemonLines(await daemonSnapshot(root));
-  }
-  if (id === 'connectors') {
-    return connectorLines(connectorRoster(await createNodeConfigDocument(root).read()));
   }
   return configAction(createNodeConfigDocument(root), interactive);
 }

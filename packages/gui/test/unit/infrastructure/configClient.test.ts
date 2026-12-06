@@ -13,7 +13,6 @@ import {
   CONFIG_MODELS_URL,
   CONFIG_ROLES_URL,
   CONFIG_URL,
-  CONNECTORS_URL,
   PROVIDERS_URL,
   createConfigClient,
 } from '../../../src/infrastructure/configClient.js';
@@ -120,38 +119,6 @@ describe('createConfigClient', () => {
         }),
       ).bind('edit.apply', 'fast');
       expect(res).toEqual({ ok: false, reason: 'HTTP 405' });
-    });
-  });
-
-  describe('connectors', () => {
-    it('reads the connector roster', async () => {
-      const roster = [{ id: 'claude-hooks', kind: 'host', enabled: true }];
-      const fetchFn = respond({ ok: true, json: async () => roster });
-      await expect(createConfigClient(fetchFn).connectors()).resolves.toEqual(roster);
-      expect(fetchFn).toHaveBeenCalledWith(CONNECTORS_URL);
-    });
-
-    it('throws when the read fails', async () => {
-      await expect(
-        createConfigClient(respond({ ok: false, status: 503 })).connectors(),
-      ).rejects.toThrow('responded 503');
-    });
-
-    it('PUTs the id to enable and DELETEs it in the query to disable', async () => {
-      const on = respond({ ok: true });
-      await createConfigClient(on).setConnector('copilot-hooks', true);
-      expect(on).toHaveBeenCalledWith(CONNECTORS_URL, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: 'copilot-hooks' }),
-      });
-
-      const off = respond({ ok: true });
-      await createConfigClient(off).setConnector('copilot-hooks', false);
-      expect(off).toHaveBeenCalledWith(`${CONNECTORS_URL}?id=copilot-hooks`, {
-        method: 'DELETE',
-        headers: { 'content-type': 'application/json' },
-      });
     });
   });
 

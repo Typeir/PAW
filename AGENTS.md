@@ -211,10 +211,10 @@ repository. Do not report "unverified" for anything a scratch repository can sho
   Compiled hooks stay while `.github/hooks/hooks.json` still runs them.
 - `.paw/healthCheckTypes.ts` holds the gate types a consumer's gates import. It belongs to the
   consumer and is tracked there: `.paw/.gitignore` must not list it and the prune must not remove it.
-- PAW has no work-tracker backends and no modules. `paw doctor` reports each id in `connectors`
-  that the catalogue does not hold, and a `modules` key; it exits 1 and changes nothing.
-  For `eslint` and `tsc` it names the gate that replaces them. `paw connectors disable <id>` removes
-  one such id and keeps the others. `.paw/tasks.json`, `.paw/openproject.*`,
+- PAW has no work-tracker backends, no modules, and no connector list. `paw doctor` reports a
+  `connectors` key and a `modules` key; it exits 1 and changes nothing. For `eslint` and `tsc` in
+  `connectors` it names the gate that replaces them. The host's hook file decides which host runs PAW;
+  the singular `connector` key stays required. `.paw/tasks.json`, `.paw/openproject.*`,
   `.paw/modules/`, and skills a module copied into `.claude/skills/` are the consumer's files: PAW
   does not delete them.
 
@@ -284,7 +284,7 @@ The end of a turn never does. `Stop` and `agentStop` are no PAW events, so they 
 ## Conventions
 
 - Refusal messages name the offending thing and the verb that fixes it:
-  `unknown connector "taiga"; remove it with paw connectors disable taiga`.
+  `role "review.judge" is not a PAW role; remove the binding with paw config unbind review.judge`.
 - Config edits are pure transforms over `ConfigDocument` returning `ConfigEdit`; the caller writes.
 - The TUI prints each action's CLI twin (`cli: paw gates`) — the menu teaches the verbs.
 - Architecture calls are the operator's. Recommend with evidence, and prove a claim by running the

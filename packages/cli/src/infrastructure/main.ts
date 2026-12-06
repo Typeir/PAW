@@ -31,7 +31,6 @@ import { buildRegistry, runDoctor, type ModelPort } from '@paw/core';
 import { formatDoctor, formatHelp } from '../domain/format.js';
 import { runCheck } from './commands/check.js';
 import { runConfig } from './commands/config.js';
-import { runConnectors } from './commands/connectors.js';
 import { runProviders } from './commands/providers.js';
 import { runDaemonCommand } from './commands/daemonCommand.js';
 import { runGates } from './commands/gates.js';
@@ -109,9 +108,6 @@ async function main(): Promise<number> {
   }
   if (command === 'providers') {
     return runProviders(rest, print);
-  }
-  if (command === 'connectors') {
-    return runConnectors(rest, print);
   }
   if (command === 'doctor') {
     if (rest[0] === undefined) {

@@ -60,7 +60,7 @@ Imports flow one way: shells → adapters → core.
 
 | Package | Bin | What it is |
 | --- | --- | --- |
-| **@paw/core** | — | Pure domain + ports + application. Enforcement decisions, the swarm model, the role/capability registry, the doctor, the connector catalogue, the `PawSnapshot` contract. No I/O outside a port; browser-safe. |
+| **@paw/core** | — | Pure domain + ports + application. Enforcement decisions, the swarm model, the role/capability registry, the doctor, the `PawSnapshot` contract. No I/O outside a port; browser-safe. |
 | **@paw/adapters** | — | Driven adapters: process, store, gate runner, config document, recent routes. |
 | **@paw/connectors** | — | `HostConnector` implementations translating a host's payload to/from canonical `PawEvent`/`PawResponse`. |
 | **@paw/cli** | `paw` | The command surface. Holds no rules — routes to core. |
@@ -116,7 +116,7 @@ npm run demo                           # serve the fixture config + plan
 paw ui                                 # attaches to a running pawd when one serves this repo
 paw ui --attach 30936                  # attach to a named daemon, wherever it serves
 paw ui --headless                      # print the URL, open nothing
-paw ui --read-only                     # forbid the console to write config, plans, and connectors
+paw ui --read-only                     # forbid the console to write config and plans
 paw ui --root=../other-repo            # serve a different repository
 paw ui --port=8971
 paw ui plans/lore.swarm.mjs --run      # open on a plan and release its herd
@@ -132,7 +132,6 @@ paw check                              # stdin: an allow/deny decision (exit 0/2
 paw doctor <config.json>               # validate config + role/capability bindings
 paw gates [--staged] [files…]          # run the quality gates
 paw violations [list|prune [file]]     # list or clear recorded violations
-paw connectors [enable|disable <id>]   # the connector catalogue and its state
 paw config [show|bind|unbind|model] …  # role bindings; declare a model's capabilities
 
 # Model providers — no file editing; the key comes from stdin or a hidden prompt
@@ -191,17 +190,6 @@ read+edit tools) cost **$1.91** — about $0.001 per file. Per-member context is
 
 ---
 
-## Connectors
-
-The catalogue ships in the build; there is no vendor endpoint. Enabled ids live in `.paw/config.json`
-and are read per run, so enabling one takes effect on the next edit with no restart.
-
-| Id | Kind | What enabling does |
-| --- | --- | --- |
-| `copilot-hooks` | host | Bridges Copilot editor-agent hook events into the enforcement loop. |
-
----
-
 ## Live console + daemon
 
 `pawd` binds loopback on an ephemeral port and serves a `PawSnapshot` that is real, not mocked: real
@@ -217,8 +205,8 @@ fresh. A booting daemon records its endpoint, so a later `paw ui` attaches inste
 electron, installer, cosmetics. Live host data over an authenticated `wss` wire; TLS from a
 name-constrained local CA. BYOK model egress through the SDK runtime, with scoped provider envs and real
 token counts. Swarm release from the console (approved at the owning terminal), live per-member herd
-states, file-context attachment, plan create/delete, the log ring with JSONL persistence, the provider
-roster (key-free), and the connector catalogue.
+states, file-context attachment, plan create/delete, the log ring with JSONL persistence, and the provider
+roster (key-free).
 
 **Planned:**
 - **Gates view** — needs a control-gated endpoint that runs `GateRunner.runForFiles` daemon-side.

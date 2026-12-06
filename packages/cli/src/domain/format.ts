@@ -12,7 +12,6 @@
  */
 
 import type {
-  ConnectorRosterRow,
   DispatchResult,
   DoctorFinding,
   DoctorReport,
@@ -104,7 +103,6 @@ export function formatHelp(color = false): string[] {
     '                                 add or replace a provider; the key is read from stdin or a',
     '                                 hidden prompt, never from the command line',
     '  providers remove <name>        delete a provider',
-    '  connectors [enable|disable <id>]  list the connector catalogue, or turn one on or off',
     '  doctor <config.json>           check a config file: every role bound to a capable model',
     '  swarm doctor|show|run <plan>   validate, preview, or run a multi-agent swarm plan (.swarm.mjs)',
     '    run flags: --live --full --no-gates --ui --context a,b --concurrency N --max-tokens N',
@@ -196,23 +194,6 @@ export function formatGateReport(report: HealthReport): string[] {
     );
   }
   return lines;
-}
-
-/**
- * Render the connector roster, enabled state first on each row.
- *
- * @param {readonly ConnectorRosterRow[]} roster - Catalogue with enabled state.
- * @returns {string[]} Terminal lines.
- */
-export function formatConnectors(roster: readonly ConnectorRosterRow[]): string[] {
-  const on = roster.filter((row) => row.enabled).length;
-  return [
-    `connectors: ${on} of ${roster.length} enabled`,
-    ...roster.map(
-      (row) =>
-        `  ${row.enabled ? 'on ' : 'off'} ${row.id} · ${row.kind} · ${row.description}`,
-    ),
-  ];
 }
 
 /**

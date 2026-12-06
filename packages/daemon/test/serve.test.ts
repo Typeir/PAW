@@ -397,13 +397,11 @@ describe('runDaemon', () => {
     expect(edit.plans).toEqual(['plans/edit.swarm.mjs', 'plans/lore.swarm.mjs']);
   });
 
-  it('serves the provider roster a shell supplies, and the connector roster from config', async () => {
+  it('serves the provider roster a shell supplies', async () => {
     const rig = makeRig();
     const providers = [{ name: 'deepseek', type: 'openai', baseUrl: 'https://api.deepseek.com', keyChars: 35 }];
     await runDaemon({ providers: () => providers }, rig.runtime);
     expect(parse(await rig.handler()?.(asConsole('/api/providers')))).toEqual(providers);
-    const connectors = parse(await rig.handler()?.(asConsole('/api/connectors'))) as unknown as Array<{ id: string }>;
-    expect(connectors.map((row) => row.id)).toEqual(expect.arrayContaining(['copilot-hooks', 'claude-hooks']));
   });
 
   it('answers 404 for a plan outside the repository rather than importing it', async () => {

@@ -22,7 +22,6 @@ import type {
 } from '@paw/core';
 import {
   formatBrief,
-  formatConnectors,
   formatDoctor,
   formatGateReport,
   formatHelp,
@@ -50,7 +49,6 @@ describe('formatHelp', () => {
       'sync',
       'violations',
       'config',
-      'connectors',
       'doctor',
       'swarm',
       'ui',
@@ -86,18 +84,6 @@ describe('formatHelp', () => {
     expect(painted).toContain('\x1b[38;5;175mJSON\x1b[0m');
     // The config.json path never splits into a .paw/ prefix + bare json.
     expect(painted).not.toContain('.paw/\x1b[0mconfig');
-  });
-});
-
-describe('formatConnectors', () => {
-  it('counts what is enabled and marks every row', () => {
-    const lines = formatConnectors([
-      { id: 'claude-hooks', kind: 'host', title: 'Claude Code', description: 'claude events', enabled: true },
-      { id: 'copilot-hooks', kind: 'host', title: 'Copilot', description: 'copilot events', enabled: false },
-    ]);
-    expect(lines[0]).toBe('connectors: 1 of 2 enabled');
-    expect(lines[1]).toBe('  on  claude-hooks · host · claude events');
-    expect(lines[2]).toBe('  off copilot-hooks · host · copilot events');
   });
 });
 

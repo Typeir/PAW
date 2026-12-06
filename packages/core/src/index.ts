@@ -227,26 +227,11 @@ export type { PlanBinding } from './application/planDoctor.js';
 export {
   clearBinding,
   declareModel,
-  disableConnector,
-  enableConnector,
   parseCapabilities,
   removeModel,
   setBinding,
 } from './application/configBinding.js';
 export type { ConfigEdit } from './application/configBinding.js';
-
-export {
-  VENDOR_CONNECTORS,
-  connectorRoster,
-  enabledConnectorIds,
-  knownConnector,
-  unknownConnectorIds,
-} from './domain/connectors.js';
-export type {
-  ConnectorEntry,
-  ConnectorKind,
-  ConnectorRosterRow,
-} from './domain/connectors.js';
 
 export { CONTEXT_HEADING, composeBrief } from './application/composeBrief.js';
 

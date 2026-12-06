@@ -35,7 +35,6 @@ export type Section =
   | 'gates'
   | 'roles'
   | 'keys'
-  | 'connectors'
   | 'swarm'
   | 'logs';
 

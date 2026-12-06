@@ -62,7 +62,6 @@ describe('configControl', () => {
         ok: true,
         roles: { 'review.graze': 'fast' },
         models: { fast: caps },
-        connectors: [],
       });
       expect(doc.get().roles).toEqual({ 'review.graze': 'fast' });
     });
@@ -149,36 +148,6 @@ describe('configControl', () => {
 
     it('refuses when no id is given', async () => {
       expect((await run(fakeDoc().port, {})).status).toBe(422);
-    });
-  });
-
-  describe('connector enable and disable', () => {
-    const enable = (doc: ConfigDocumentPort, over: Partial<ControlRequest>) =>
-      configControl(doc).handlers['PUT /api/connectors'](req(over));
-    const disable = (doc: ConfigDocumentPort, over: Partial<ControlRequest>) =>
-      configControl(doc).handlers['DELETE /api/connectors'](req(over));
-
-    it('enables a connector, writes the document, and returns the enabled ids', async () => {
-      const doc = fakeDoc();
-      const res = await enable(doc.port, { body: { id: 'claude-hooks' } });
-      expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ ok: true, connectors: ['claude-hooks'] });
-      expect(doc.get().connectors).toEqual(['claude-hooks']);
-    });
-
-    it('disables by body or by query', async () => {
-      const doc = fakeDoc({ connectors: ['claude-hooks', 'copilot-hooks'] });
-      expect(await disable(doc.port, { body: { id: 'claude-hooks' } })).toMatchObject({ status: 200 });
-      expect(doc.get().connectors).toEqual(['copilot-hooks']);
-      const byQuery = await disable(doc.port, { query: new URLSearchParams('id=copilot-hooks') });
-      expect(byQuery).toMatchObject({ status: 200 });
-      expect(doc.get().connectors).toEqual([]);
-    });
-
-    it('refuses an unknown id and a missing one', async () => {
-      expect(await enable(fakeDoc().port, { body: { id: 'jenkins' } })).toMatchObject({ status: 422 });
-      expect(await enable(fakeDoc().port, { body: {} })).toMatchObject({ status: 422 });
-      expect(await disable(fakeDoc().port, { body: {} })).toMatchObject({ status: 422 });
     });
   });
 });

@@ -15,9 +15,6 @@
 import {
   clearBinding,
   declareModel,
-  disableConnector,
-  enableConnector,
-  enabledConnectorIds,
   parseCapabilities,
   removeModel,
   setBinding,
@@ -48,7 +45,7 @@ function asString(value: unknown): string | null {
 
 /**
  * Build control port. Port edit repo config document: bind role, declare or
- * remove model, clear binding, toggle connector.
+ * remove model, clear binding.
  *
  * @param {ConfigDocumentPort} configDoc - Document to read and write.
  * @returns {ControlPort} Registered writes.
@@ -65,7 +62,6 @@ export function configControl(configDoc: ConfigDocumentPort): ControlPort {
         ok: true,
         roles: edit.config.roles ?? {},
         models: edit.config.models ?? {},
-        connectors: enabledConnectorIds(edit.config),
       },
     };
   };
@@ -85,20 +81,6 @@ export function configControl(configDoc: ConfigDocumentPort): ControlPort {
           return refuse('role is required');
         }
         return commit(clearBinding(await configDoc.read(), roleId));
-      },
-      'PUT /api/connectors': async ({ body }) => {
-        const id = asString(body.id);
-        if (id === null) {
-          return refuse('id must be a string');
-        }
-        return commit(enableConnector(await configDoc.read(), id));
-      },
-      'DELETE /api/connectors': async ({ query, body }) => {
-        const id = asString(body.id) ?? query?.get('id') ?? null;
-        if (id === null) {
-          return refuse('id is required');
-        }
-        return commit(disableConnector(await configDoc.read(), id));
       },
       'PUT /api/config/models': async ({ body }) => {
         const id = asString(body.id);

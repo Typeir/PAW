@@ -4,8 +4,8 @@
  * @fileoverview Unified pre-flight check CLI, TUI, GUI render. Combine config
  * validation with role doctor into one report and one `ok` verdict: PAW ready
  * to run only when config resolve and no required role unbound or unsatisfied.
- * A binding to a role PAW does not declare, a declared connector the catalogue
- * does not hold, and a `modules` key are config problems. Pure over its inputs.
+ * A binding to a role PAW does not declare, a `connectors` key, and a `modules`
+ * key are config problems. Pure over its inputs.
  *
  * @module @paw/core/application/doctor
  * @version 0.0.0
@@ -18,7 +18,6 @@ import {
   type ConfigDocument,
   type ConfigProblem,
 } from '../domain/config.js';
-import { unknownConnectorIds } from '../domain/connectors.js';
 import {
   doctorRoles,
   type RoleDoctorRow,
@@ -55,48 +54,40 @@ function strayBindings(registry: RoleRegistry): ConfigProblem[] {
 }
 
 /**
- * Connector ids of the linters that are gates since 5.0.
+ * Config keys PAW no longer reads, with what to do about each.
  */
-const FORMER_LINTERS: ReadonlySet<string> = new Set(['eslint', 'tsc']);
+const RETIRED_KEYS: Readonly<Record<string, string>> = {
+  connectors:
+    'this PAW has no connector list; delete the "connectors" key from the config file and keep "connector"',
+  modules: 'this PAW has no modules; delete the "modules" key from the config file',
+};
 
 /**
- * What a declared connector the catalogue does not hold needs.
- *
- * @param {string} id - Connector id.
- * @returns {string} The problem and the verb that removes the id.
+ * Ids in a `connectors` list of the linters that are gates since 5.0.
  */
-function unknownConnector(id: string): string {
-  const remove = `paw connectors disable ${id}`;
-  return FORMER_LINTERS.has(id)
-    ? `"${id}" no longer runs as a connector; add .paw/gates/${id}.gate.mjs (docs/16-linters-as-gates.md in PAW), then ${remove}`
-    : `unknown connector "${id}"; remove it with ${remove}`;
-}
+const FORMER_LINTERS: readonly string[] = ['eslint', 'tsc'];
 
 /**
- * One problem per declared connector the catalogue does not hold, and one for a
- * `modules` key. A candidate that is not an object yields none.
+ * One problem per linter a leftover `connectors` list names, then one per
+ * retired key. A candidate that is not an object yields none.
  *
  * @param {unknown} config - Parsed config object.
- * @returns {ConfigProblem[]} `connectors.<id>` problems naming the disable verb, then the `modules` problem.
+ * @returns {ConfigProblem[]} `connectors.<id>` problems naming the replacing gate, then the retired keys.
  */
 function leftoverEntries(config: unknown): ConfigProblem[] {
   if (typeof config !== 'object' || config === null) {
     return [];
   }
-  const document = config as ConfigDocument;
-  const connectors = unknownConnectorIds(document).map((id) => ({
+  const { connectors } = config as ConfigDocument;
+  const declared: readonly unknown[] = Array.isArray(connectors) ? connectors : [];
+  const linters = FORMER_LINTERS.filter((id) => declared.includes(id)).map((id) => ({
     field: `connectors.${id}`,
-    message: unknownConnector(id),
+    message: `"${id}" no longer runs as a connector; add .paw/gates/${id}.gate.mjs (docs/16-linters-as-gates.md in PAW)`,
   }));
-  return 'modules' in document
-    ? [
-        ...connectors,
-        {
-          field: 'modules',
-          message: 'this PAW has no modules; delete the "modules" key from the config file',
-        },
-      ]
-    : connectors;
+  const keys = Object.entries(RETIRED_KEYS)
+    .filter(([key]) => key in config)
+    .map(([field, message]) => ({ field, message }));
+  return [...linters, ...keys];
 }
 
 /**
