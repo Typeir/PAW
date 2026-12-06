@@ -213,9 +213,7 @@ export {
   clearBinding,
   declareModel,
   disableConnector,
-  disableModule,
   enableConnector,
-  enableModule,
   parseCapabilities,
   removeModel,
   setBinding,
@@ -233,61 +231,6 @@ export type {
   ConnectorKind,
   ConnectorRosterRow,
 } from './domain/connectors.js';
-
-export { emptyWorkGraph, listRow } from './domain/workModel.js';
-export type {
-  WorkEdge,
-  WorkGraphView,
-  WorkTaskDetail,
-  WorkTaskRow,
-  TaskListRow,
-} from './domain/workModel.js';
-
-export {
-  VENDOR_MODULES,
-  dependentConnectors,
-  enabledModuleIds,
-  knownModule,
-  moduleRoster,
-} from './domain/modules.js';
-export type { ModuleEntry, ModuleRosterRow } from './domain/modules.js';
-
-export {
-  BACKEND_SYNC,
-  SYNC_LOG_FILE,
-  backendFreshness,
-  freshnessText,
-  backendSyncPlan,
-  parseSyncLog,
-  recordSyncs,
-} from './domain/backendSync.js';
-export type {
-  BackendFreshness,
-  BackendRoute,
-  BackendSyncReport,
-  BackendSyncStep,
-  LastSync,
-  SyncLogParse,
-} from './domain/backendSync.js';
-
-export { repoTaskView } from './application/repoTasks.js';
-export type { RepoTaskInput, RepoTaskView } from './application/repoTasks.js';
-
-export { resolveModules } from './application/moduleStatus.js';
-export type { ModuleStatus } from './application/moduleStatus.js';
-
-export { MODULES_DIR, planInstall, planUninstall, runInstall } from './application/moduleInstall.js';
-export type { InstallPlan, InstallResult, UninstallPlan } from './application/moduleInstall.js';
-
-export {
-  SKILLS_DIR,
-  SKILL_MARKER,
-  excludeWith,
-  excludeWithout,
-  planSkillPlacement,
-  skillsOwnedBy,
-} from './application/moduleSkills.js';
-export type { SkillPlacement, SkillPlan } from './application/moduleSkills.js';
 
 export {
   linterCommandFor,
@@ -355,7 +298,6 @@ export type {
   ModelPort,
   ModelRequest,
   ModelResponse,
-  ModuleResolverPort,
   PresenterPort,
   ProcessPort,
   ProcessResult,
@@ -363,11 +305,6 @@ export type {
   RecentRoutesPort,
   SecretPort,
   StorePort,
-  WorkModelPort,
-  BackendFetch,
-  BackendModulePort,
-  BackendSyncInput,
-  BackendSyncResult,
 } from './ports/index.js';
 
 export type {

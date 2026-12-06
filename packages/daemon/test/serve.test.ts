@@ -397,39 +397,6 @@ describe('runDaemon', () => {
     expect(edit.plans).toEqual(['plans/edit.swarm.mjs', 'plans/lore.swarm.mjs']);
   });
 
-  it('serves the module roster resolved against the repository, and 404 without a resolver', async () => {
-    const rig = makeRig();
-    await runDaemon(
-      { moduleResolver: { resolve: async (s) => ({ resolved: true, detail: `/x/${s}` }) } },
-      rig.runtime,
-    );
-    const roster = parse(await rig.handler()?.(asConsole('/api/modules'))) as unknown as Array<{
-      id: string;
-      resolved: boolean;
-      requiredBy: string[];
-    }>;
-    expect(roster[0]).toMatchObject({
-      id: 'paw-agile',
-      resolved: true,
-      requiredBy: ['taiga', 'rally', 'openproject'],
-    });
-
-    const bare = makeRig();
-    await runDaemon({}, bare.runtime);
-    expect((await bare.handler()?.(asConsole('/api/modules')))?.status).toBe(404);
-  });
-
-  it('serves the task view a shell supplies, and 404 without one', async () => {
-    const rig = makeRig();
-    const view = { enabled: true, rows: [{ id: 'a', title: 'A', depth: 0 }], refusals: [] };
-    await runDaemon({ tasks: async () => view }, rig.runtime);
-    expect(parse(await rig.handler()?.(asConsole('/api/tasks')))).toEqual(view);
-
-    const bare = makeRig();
-    await runDaemon({}, bare.runtime);
-    expect((await bare.handler()?.(asConsole('/api/tasks')))?.status).toBe(404);
-  });
-
   it('serves the provider roster a shell supplies, and the connector roster from config', async () => {
     const rig = makeRig();
     const providers = [{ name: 'deepseek', type: 'openai', baseUrl: 'https://api.deepseek.com', keyChars: 35 }];
@@ -437,17 +404,6 @@ describe('runDaemon', () => {
     expect(parse(await rig.handler()?.(asConsole('/api/providers')))).toEqual(providers);
     const connectors = parse(await rig.handler()?.(asConsole('/api/connectors'))) as unknown as Array<{ id: string }>;
     expect(connectors.map((row) => row.id)).toEqual(expect.arrayContaining(['copilot-hooks', 'claude-hooks']));
-  });
-
-  it('offers the Tasks rail item only when the supplied view is enabled', async () => {
-    const on = await runDaemon({ tasks: async () => ({ enabled: true }) }, makeRig().runtime);
-    expect((await on.snapshot()).chrome.tasks).toBe(true);
-
-    const off = await runDaemon({ tasks: async () => ({ enabled: false }) }, makeRig().runtime);
-    expect((await off.snapshot()).chrome.tasks).toBe(false);
-
-    const bare = await runDaemon({}, makeRig().runtime);
-    expect((await bare.snapshot()).chrome.tasks).toBe(false);
   });
 
   it('answers 404 for a plan outside the repository rather than importing it', async () => {

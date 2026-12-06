@@ -23,7 +23,6 @@ import type {
 import {
   formatBrief,
   formatConnectors,
-  formatModules,
   formatDoctor,
   formatGateReport,
   formatHelp,
@@ -34,9 +33,6 @@ import {
   formatProviders,
   formatPruned,
   formatRoleRows,
-  formatSyncReports,
-  formatTaskDetail,
-  formatTasks,
   formatViolations,
 } from '../../src/domain/format.js';
 
@@ -96,193 +92,12 @@ describe('formatHelp', () => {
 describe('formatConnectors', () => {
   it('counts what is enabled and marks every row', () => {
     const lines = formatConnectors([
-      { id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'type errors', enabled: true, requires: [] },
-      { id: 'eslint', kind: 'linter', title: 'ESLint', description: 'lint findings', enabled: false, requires: [] },
+      { id: 'tsc', kind: 'linter', title: 'TypeScript', description: 'type errors', enabled: true },
+      { id: 'eslint', kind: 'linter', title: 'ESLint', description: 'lint findings', enabled: false },
     ]);
     expect(lines[0]).toBe('connectors: 1 of 2 enabled');
     expect(lines[1]).toBe('  on  tsc · linter · type errors');
     expect(lines[2]).toBe('  off eslint · linter · lint findings');
-  });
-
-  it('names the module a backend connector needs', () => {
-    const lines = formatConnectors([
-      { id: 'taiga', kind: 'backend', title: 'Taiga', description: 'clones projects', enabled: false, requires: ['paw-agile'] },
-    ]);
-    expect(lines[1]).toBe('  off taiga · backend · clones projects · needs paw-agile');
-  });
-});
-
-describe('formatTasks', () => {
-  const rows = [
-    { id: 'a', title: 'Checkout', parents: [], children: ['b'], depth: 0, rollup: 3, orphan: false, fields: {} },
-    { id: 'b', title: 'Card form', parents: ['a'], children: [], depth: 1, rollup: 1, orphan: false, fields: {} },
-  ];
-
-  it('indents by depth and names each task’s own parents and children', () => {
-    expect(formatTasks(rows, [])).toEqual([
-      'tasks: 2 in the graph',
-      '  a  Checkout  ↑ —  ↓ b  3',
-      '    b  Card form  ↑ a  ↓ —  1',
-    ]);
-  });
-
-  it('appends the refused edges when there are any', () => {
-    const lines = formatTasks(rows, ['unknown task "ghost"']);
-    expect(lines[3]).toBe('refused: 1');
-    expect(lines[4]).toBe('  unknown task "ghost"');
-  });
-
-  it('lists ring-closing edges apart from refusals', () => {
-    const lines = formatTasks(rows, [], [{ parent: 'b', child: 'a' }]);
-    expect(lines[3]).toBe('loops: 1 declared, not walked');
-    expect(lines[4]).toBe('  b → a');
-    expect(lines).not.toContain('refused: 0');
-  });
-
-  it('lists edges naming an absent task and marks the orphaned row', () => {
-    const orphaned = [{ ...rows[0], orphan: true }];
-    const lines = formatTasks(orphaned, [], [], [{ parent: 'ghost', child: 'a' }]);
-    expect(lines[1]).toBe('  a (orphan)  Checkout  ↑ —  ↓ b  3');
-    expect(lines[2]).toBe('dangling: 1 naming an absent task');
-    expect(lines[3]).toBe('  ghost → a');
-  });
-
-  it('prints one line per enabled backend under the count', () => {
-    const lines = formatTasks(rows, [], [], [], [
-      { connector: 'openproject', ready: true, reason: null, last: null },
-      { connector: 'rally', ready: false, reason: 'no sync module', last: null },
-    ]);
-    expect(lines.slice(0, 4)).toEqual([
-      'tasks: 2 in the graph',
-      'backend openproject · never synced',
-      'backend rally · cannot sync: no sync module',
-      '  a  Checkout  ↑ —  ↓ b  3',
-    ]);
-  });
-});
-
-describe('formatSyncReports', () => {
-  it('says how to enable a backend when none is', () => {
-    expect(formatSyncReports([])).toEqual([
-      'tasks sync: no backend connector is enabled; paw connectors lists them, paw connectors enable <id> turns one on',
-    ]);
-  });
-
-  it('renders counts and skipped elements for a sync, and the reason for a refusal', () => {
-    expect(
-      formatSyncReports([
-        { connector: 'openproject', ok: true, mode: 'delta', pulled: 2, removed: 0, refusals: ['bad element'] },
-        { connector: 'rally', ok: false, reason: 'connector "rally" has no sync module in this build' },
-      ]),
-    ).toEqual([
-      'tasks sync: openproject delta, 2 pulled, 0 removed',
-      '  skipped: bad element',
-      'tasks sync: rally refused: connector "rally" has no sync module in this build',
-    ]);
-  });
-});
-
-describe('formatTaskDetail', () => {
-  const detail = {
-    row: { id: 'd', title: 'Validator', parents: ['b', 'c'], children: ['f'], depth: 2, rollup: 2, orphan: false, fields: { url: 'https://tracker.test/work_packages/4' } },
-    ancestors: [
-      { id: 'b', title: 'Card form', parents: ['a'], children: ['d'], depth: 1, rollup: 3, orphan: false, fields: {} },
-    ],
-    descendants: [
-      { id: 'f', title: 'E2E test', parents: ['d'], children: [], depth: 3, rollup: 1, orphan: true, fields: {} },
-    ],
-    loops: [{ parent: 'f', child: 'd' }],
-    dangling: [{ parent: 'ghost', child: 'f' }],
-  };
-
-  it('renders one task without its related tasks by default, unwalked edges included', () => {
-    expect(formatTaskDetail(detail, false)).toEqual([
-      'task "d" — Validator',
-      '  depth 2 · rollup 2',
-      '  link      https://tracker.test/work_packages/4',
-      '  parents   b, c',
-      '  children  f',
-      '  loops     f → d',
-      '  dangling  ghost → f',
-    ]);
-  });
-
-  it('adds the ancestor and descendant blocks under --related', () => {
-    const lines = formatTaskDetail(detail, true);
-    expect(lines).toContain('ancestors: 1');
-    expect(lines).toContain('  b  Card form');
-    expect(lines).toContain('descendants: 1');
-    expect(lines).toContain('  f  E2E test');
-  });
-
-  it('renders an em dash for a task with no edges either way', () => {
-    const lone = {
-      row: { id: 'x', title: 'Lone', parents: [], children: [], depth: 0, rollup: 0, orphan: false, fields: {} },
-      ancestors: [],
-      descendants: [],
-      loops: [],
-      dangling: [],
-    };
-    const lines = formatTaskDetail(lone, true);
-    expect(lines[2]).toBe('  link      —');
-    expect(lines[3]).toBe('  parents   —');
-    expect(lines[4]).toBe('  children  —');
-    expect(lines[5]).toBe('  loops     —');
-    expect(lines[6]).toBe('  dangling  —');
-    expect(lines).toContain('ancestors: 0');
-  });
-
-  it('marks an orphaned task in its heading', () => {
-    const orphaned = {
-      row: { id: 'x', title: 'Lone', parents: [], children: [], depth: 0, rollup: 0, orphan: true, fields: {} },
-      ancestors: [],
-      descendants: [],
-      loops: [],
-      dangling: [{ parent: 'ghost', child: 'x' }],
-    };
-    expect(formatTaskDetail(orphaned, false)[0]).toBe('task "x" — Lone (orphan)');
-  });
-});
-
-describe('formatModules', () => {
-  it('reports enabled state, whether the package resolves, and the connectors carried', () => {
-    const lines = formatModules([
-      {
-        id: 'paw-agile',
-        title: 'PAW Agile',
-        description: 'work model',
-        specifier: '@paw/agile',
-        repository: 'https://example.invalid/paw-agile.git',
-        ref: 'main',
-        enabled: true,
-        resolved: true,
-        detail: '/node_modules/@paw/agile',
-        requiredBy: ['taiga', 'rally'],
-      },
-      {
-        id: 'paw-billing',
-        title: 'PAW Billing',
-        description: 'invoices',
-        specifier: '@paw/billing',
-        repository: 'https://example.invalid/paw-billing.git',
-        ref: 'main',
-        enabled: false,
-        resolved: false,
-        detail: 'not installed',
-        requiredBy: [],
-      },
-    ]);
-    expect(lines).toEqual([
-      'modules: 1 of 2 enabled',
-      '  on  paw-agile · installed · work model',
-      '      connectors: taiga, rally',
-      '  off paw-billing · not installed · invoices',
-      '      connectors: none',
-    ]);
-  });
-
-  it('reports an empty catalogue without a row', () => {
-    expect(formatConnectors([])).toEqual(['connectors: 0 of 0 enabled']);
   });
 });
 

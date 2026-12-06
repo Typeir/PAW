@@ -16,8 +16,6 @@ import type { ConfigClient } from '../../../src/infrastructure/configClient.js';
 import { Rail } from '../../../src/presentation/chrome/rail.js';
 import { OverviewView, formatMb } from '../../../src/presentation/views/overviewView.js';
 import { ConnectorsView } from '../../../src/presentation/views/connectorsView.js';
-import { ModulesView } from '../../../src/presentation/views/modulesView.js';
-import { TasksView } from '../../../src/presentation/views/tasksView.js';
 import { KeysView } from '../../../src/presentation/views/keysView.js';
 import { LogsView } from '../../../src/presentation/views/logsView.js';
 import { PendingView } from '../../../src/presentation/views/pendingView.js';
@@ -41,7 +39,6 @@ const configClient = (over: Partial<ConfigClient> = {}): ConfigClient => ({
       title: 'Copilot agent hooks',
       description: 'Bridges hook events.',
       enabled: true,
-      requires: [],
     },
     {
       id: 'tsc',
@@ -49,45 +46,9 @@ const configClient = (over: Partial<ConfigClient> = {}): ConfigClient => ({
       title: 'TypeScript',
       description: 'Type errors.',
       enabled: false,
-      requires: [],
     },
   ],
   setConnector: async () => ({ ok: true }),
-  modules: async () => [
-    {
-      id: 'paw-agile',
-      title: 'PAW Agile',
-      description: 'Multi-parent task graph.',
-      specifier: '@paw/agile',
-      enabled: true,
-      resolved: true,
-      detail: '/node_modules/@paw/agile',
-      requiredBy: ['taiga', 'rally'],
-    },
-  ],
-  setModule: async () => ({ ok: true }),
-  tasks: async () => ({
-    enabled: true,
-    rows: [
-      {
-        id: 'a',
-        title: 'Checkout rework',
-        parents: [],
-        children: ['b', 'c'],
-        depth: 0,
-        rollup: 6,
-        orphan: false,
-        link: 'https://tracker.test/work_packages/1',
-      },
-      { id: 'b', title: 'Card form', parents: ['a'], children: ['d'], depth: 1, rollup: 2, orphan: false, link: null },
-      { id: 'd', title: 'Shared validator', parents: ['b', 'c'], children: [], depth: 2, rollup: 1, orphan: true, link: null },
-    ],
-    refusals: [],
-    loops: [{ parent: 'd', child: 'a' }],
-    dangling: [{ parent: 'ghost', child: 'd' }],
-    backends: [{ connector: 'openproject', ready: true, reason: null, last: null }],
-  }),
-  syncTasks: async () => ({ ok: true, reports: [] }),
   bind: async () => ({ ok: true }),
   unbind: async () => ({ ok: true }),
   removeModel: async () => ({ ok: true, models: [] }),
@@ -273,7 +234,6 @@ describe('ConnectorsView', () => {
         title: 'TypeScript',
         description: 'Type errors.',
         enabled: false,
-        requires: [],
       },
     ]);
     renderConnectors(configClient({ setConnector, connectors }));
@@ -319,280 +279,6 @@ describe('ConnectorsView', () => {
     );
     await userEvent.click(enable);
     expect(setConnector).not.toHaveBeenCalled();
-  });
-});
-
-describe('ModulesView', () => {
-  const renderModules = (client = configClient()) =>
-    render(
-      <ConsoleProvider snapshot={makeSnapshot()} config={client}>
-        <ModulesView />
-      </ConsoleProvider>,
-    );
-
-  it('lists the catalogue with installed state and the connectors carried', async () => {
-    renderModules();
-    expect(await screen.findByText('paw-agile')).toBeInTheDocument();
-    expect(screen.getByText('1 of 1 enabled')).toBeInTheDocument();
-    expect(screen.getByText('installed')).toBeInTheDocument();
-    expect(
-      screen.getByRole('list', { name: 'connectors paw-agile carries' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('taiga')).toBeInTheDocument();
-    expect(screen.getByText('rally')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'disable' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('toggles a module and re-reads the roster', async () => {
-    const setModule = vi.fn(async () => ({ ok: true }));
-    const modules = vi.fn(async () => [
-      {
-        id: 'paw-agile',
-        title: 'PAW Agile',
-        description: 'Multi-parent task graph.',
-        specifier: '@paw/agile',
-        enabled: false,
-        resolved: false,
-        detail: 'not installed',
-        requiredBy: [],
-      },
-    ]);
-    renderModules(configClient({ setModule, modules }));
-    await userEvent.click(await screen.findByRole('button', { name: 'enable' }));
-    expect(setModule).toHaveBeenCalledWith('paw-agile', true);
-    await waitFor(() => expect(modules).toHaveBeenCalledTimes(2));
-    expect(screen.getByText('not installed')).toBeInTheDocument();
-  });
-
-  it('reports a refused toggle and a failed read', async () => {
-    renderModules(
-      configClient({ setModule: async () => ({ ok: false, reason: 'taiga still needs it' }) }),
-    );
-    await userEvent.click(await screen.findByRole('button', { name: 'disable' }));
-    expect(await screen.findByText('taiga still needs it')).toBeInTheDocument();
-
-    renderModules(
-      configClient({
-        modules: async () => {
-          throw new Error('offline');
-        },
-      }),
-    );
-    expect(await screen.findByText('could not read the modules')).toBeInTheDocument();
-  });
-
-  it('falls back to a plain refusal, and placeholders on a static page', async () => {
-    renderModules(configClient({ setModule: async () => ({ ok: false }) }));
-    await userEvent.click(await screen.findByRole('button', { name: 'disable' }));
-    expect(await screen.findByText('refused')).toBeInTheDocument();
-
-    renderInConsole(<ModulesView />);
-    expect(screen.getAllByText('— a live daemon backs this view —').length).toBeGreaterThan(0);
-  });
-
-  it('writes nothing when the daemon client is gone after the roster loaded', async () => {
-    const setModule = vi.fn(async () => ({ ok: true }));
-    const { rerender } = renderModules(configClient({ setModule }));
-    const disable = await screen.findByRole('button', { name: 'disable' });
-    rerender(
-      <ConsoleProvider snapshot={makeSnapshot()} config={null}>
-        <ModulesView />
-      </ConsoleProvider>,
-    );
-    await userEvent.click(disable);
-    expect(setModule).not.toHaveBeenCalled();
-  });
-});
-
-describe('TasksView', () => {
-  const renderTasks = (client = configClient()) =>
-    render(
-      <ConsoleProvider snapshot={makeSnapshot()} config={client}>
-        <TasksView />
-      </ConsoleProvider>,
-    );
-
-  it('renders one row per task with its parents, children, and rollup', async () => {
-    renderTasks();
-    expect(await screen.findByText('Checkout rework')).toBeInTheDocument();
-    expect(screen.getByText('3 tasks')).toBeInTheDocument();
-    expect(screen.getByText('↑ b, c')).toBeInTheDocument();
-    expect(screen.getByText('↓ b, c')).toBeInTheDocument();
-    expect(screen.getAllByText('↑ —')).toHaveLength(1);
-  });
-
-  it('indents by depth and marks a task with more than one parent', async () => {
-    renderTasks();
-    const converged = (await screen.findByText('Shared validator')).closest('li');
-    expect(converged).toHaveClass('converged');
-    expect(converged).toHaveStyle({ paddingLeft: '46px' });
-    expect(screen.getByText('Checkout rework').closest('li')).not.toHaveClass('converged');
-  });
-
-  it('lists the ring-closing edges the ingest declared, apart from refusals', async () => {
-    renderTasks();
-    expect(await screen.findByText('Loops')).toBeInTheDocument();
-    expect(screen.getByText('1 declared, not walked')).toBeInTheDocument();
-    expect(screen.getByText('d → a')).toBeInTheDocument();
-    expect(screen.queryByText('Refused')).toBeNull();
-  });
-
-  it('lists edges naming an absent task and marks the orphaned row', async () => {
-    renderTasks();
-    expect(await screen.findByText('Dangling')).toBeInTheDocument();
-    expect(screen.getByText('1 naming an absent task')).toBeInTheDocument();
-    expect(screen.getByText('ghost → d')).toBeInTheDocument();
-    expect(screen.getByText('orphan')).toBeInTheDocument();
-  });
-
-  it('lists the edges the kernel refused', async () => {
-    renderTasks(
-      configClient({
-        tasks: async () => ({
-          enabled: true,
-          rows: [],
-          refusals: ['unknown task "ghost"'],
-          loops: [],
-          dangling: [],
-          backends: [],
-        }),
-      }),
-    );
-    expect(await screen.findByText('unknown task "ghost"')).toBeInTheDocument();
-    expect(screen.getByText('Refused')).toBeInTheDocument();
-    expect(screen.queryByText('Loops')).toBeNull();
-  });
-
-  it('hides the refused card when every edge took', async () => {
-    renderTasks(configClient({ tasks: async () => ({ enabled: true, rows: [], refusals: [], loops: [], dangling: [], backends: [] }) }));
-    expect(await screen.findByText('— this repository describes no tasks —')).toBeInTheDocument();
-    expect(screen.queryByText('Refused')).toBeNull();
-  });
-
-  it('names the module to enable when the repository has it switched off', async () => {
-    renderTasks(
-      configClient({ tasks: async () => ({ enabled: false, rows: [], refusals: [], loops: [], dangling: [], backends: [] }) }),
-    );
-    expect(
-      await screen.findByText(/enable the paw-agile module to read this repository/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Refused')).toBeNull();
-  });
-
-  it('links a row to its tracker page in a new tab and leaves a row without one unlinked', async () => {
-    renderTasks();
-    const link = await screen.findByRole('link', { name: 'open a in its tracker' });
-    expect(link).toHaveAttribute('href', 'https://tracker.test/work_packages/1');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.queryByRole('link', { name: 'open b in its tracker' })).toBeNull();
-  });
-
-  it('shows each backend’s last sync, syncs a delta or a full sweep, and lists what a sync skipped', async () => {
-    const asked: boolean[] = [];
-    const base = await configClient().tasks();
-    const report = { connector: 'openproject', ok: true as const, mode: 'delta' as const, pulled: 1, removed: 0, refusals: ['bad element'] };
-    let synced = false;
-    renderTasks(
-      configClient({
-        tasks: async () =>
-          synced
-            ? { ...base, backends: [{ connector: 'openproject', ready: true, reason: null, last: { at: '2026-10-28T16:05:00.000Z', report } }] }
-            : base,
-        syncTasks: async (full) => {
-          asked.push(full);
-          synced = true;
-          return { ok: true, reports: [report] };
-        },
-      }),
-    );
-    expect(await screen.findByText('never synced')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'sync' }));
-    expect(await screen.findByText('openproject skipped: bad element')).toBeInTheDocument();
-    expect(screen.getByText('synced 2026-10-28 16:05 UTC · delta · 1 pulled, 0 removed · 1 skipped')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'full sweep' }));
-    await waitFor(() => expect(asked).toEqual([false, true]));
-  });
-
-  it('disables both verbs while a sync runs', async () => {
-    let finish: () => void = () => undefined;
-    renderTasks(
-      configClient({
-        syncTasks: () =>
-          new Promise((resolve) => {
-            finish = () => resolve({ ok: true, reports: [] });
-          }),
-      }),
-    );
-    await userEvent.click(await screen.findByRole('button', { name: 'sync' }));
-    expect(screen.getByRole('button', { name: 'syncing…' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'full sweep' })).toBeDisabled();
-    finish();
-    expect(await screen.findByRole('button', { name: 'sync' })).toBeEnabled();
-  });
-
-  it('says why the daemon refused a sync, and when it could not be reached', async () => {
-    renderTasks(configClient({ syncTasks: async () => ({ ok: false, reason: 'HTTP 405' }) }));
-    await userEvent.click(await screen.findByRole('button', { name: 'sync' }));
-    expect(await screen.findByText('sync refused: HTTP 405')).toBeInTheDocument();
-  });
-
-  it('leaves a backend refusal to its freshness line, adding no notice', async () => {
-    const syncTasks = vi.fn(async () => ({
-      ok: true as const,
-      reports: [{ connector: 'openproject', ok: false as const, reason: 'GET /x page 1 returned 401: no' }],
-    }));
-    renderTasks(configClient({ syncTasks }));
-    await userEvent.click(await screen.findByRole('button', { name: 'sync' }));
-    await waitFor(() => expect(syncTasks).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole('button', { name: 'sync' })).toBeEnabled();
-    expect(screen.queryByText(/skipped:|sync refused/)).toBeNull();
-  });
-
-  it('says a sync never reached the daemon', async () => {
-    renderTasks(
-      configClient({
-        syncTasks: async () => {
-          throw new Error('offline');
-        },
-      }),
-    );
-    await userEvent.click(await screen.findByRole('button', { name: 'sync' }));
-    expect(await screen.findByText('sync refused: could not reach the daemon')).toBeInTheDocument();
-  });
-
-  it('offers no sync verbs when no backend can sync, and says how to enable one when none is', async () => {
-    const base = await configClient().tasks();
-    renderTasks(
-      configClient({
-        tasks: async () => ({
-          ...base,
-          backends: [{ connector: 'rally', ready: false, reason: 'no sync module', last: null }],
-        }),
-      }),
-    );
-    expect(await screen.findByText('cannot sync: no sync module')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'sync' })).toBeNull();
-  });
-
-  it('says how to enable a backend when none is', async () => {
-    const base = await configClient().tasks();
-    renderTasks(configClient({ tasks: async () => ({ ...base, backends: [] }) }));
-    expect(await screen.findByText(/no backend connector is enabled · paw connectors enable <id>/)).toBeInTheDocument();
-  });
-
-  it('reports a failed read, and placeholders on a static page', async () => {
-    renderTasks(
-      configClient({
-        tasks: async () => {
-          throw new Error('offline');
-        },
-      }),
-    );
-    expect(await screen.findByText('could not read the task graph')).toBeInTheDocument();
-
-    renderInConsole(<TasksView />);
-    expect(screen.getAllByText('— a live daemon backs this view —').length).toBeGreaterThan(0);
   });
 });
 
@@ -738,8 +424,6 @@ describe('SectionOutlet', () => {
     'Keys',
     'Logs',
     'Connectors',
-    'Modules',
-    'Tasks',
   ])(
     'switches to the %s subsystem from the rail',
     async (name) => {

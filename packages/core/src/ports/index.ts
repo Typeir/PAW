@@ -18,7 +18,6 @@ import type { PawEvent, PawEventType, PawResponse } from '../domain/event.js';
 import type { HealthReport } from '../domain/gate.js';
 import type { LintFinding } from '../domain/linters.js';
 import type { Violation } from '../domain/violation.js';
-import type { WorkGraphView, WorkTaskDetail } from '../domain/workModel.js';
 
 /**
  * The driving adapter that connects PAW to a specific host (Copilot SDK,
@@ -335,84 +334,4 @@ export interface PresenterPort {
  */
 export interface ClockPort {
   now(): number;
-}
-
-/**
- * Locates a federated module's package by specifier. Where a specifier
- * resolves from is the adapter's choice.
- *
- * @interface ModuleResolverPort
- * @property {(specifier: string) => Promise<{ resolved: boolean; detail: string }>} resolve - Whether the specifier resolves, and where it resolved to or why it did not.
- */
-export interface ModuleResolverPort {
-  resolve(
-    module: { readonly id: string; readonly specifier: string },
-  ): Promise<{ readonly resolved: boolean; readonly detail: string }>;
-}
-
-/**
- * What a work-model module supplies. The module owns the graph; a caller hands
- * over a document and receives rendered rows.
- *
- * @interface WorkModelPort
- * @property {(document: string, field: string) => WorkGraphView} view - Whole graph from a document.
- * @property {(document: string, id: string, field: string) => WorkTaskDetail | null} detail - One task with everything connected to it, or null when the document has no such task.
- */
-export interface WorkModelPort {
-  view(document: string, field: string): WorkGraphView;
-  detail(document: string, id: string, field: string): WorkTaskDetail | null;
-}
-
-/**
- * A GET-only fetch a backend module reaches its tracker with; the global `fetch` satisfies it.
- */
-export type BackendFetch = (
-  url: string,
-  init: { readonly headers: Readonly<Record<string, string>> },
-) => Promise<{ readonly status: number; text(): Promise<string> }>;
-
-/**
- * Inputs to one backend sync: file texts the caller read, blank for a missing file.
- *
- * @interface BackendSyncInput
- * @property {string} env - Backend env file text.
- * @property {string} state - Sync sidecar text.
- * @property {string} document - Task document text.
- * @property {boolean} full - Force a full sweep.
- * @property {BackendFetch} fetch - Fetch to reach the tracker with.
- */
-export interface BackendSyncInput {
-  readonly env: string;
-  readonly state: string;
-  readonly document: string;
-  readonly full: boolean;
-  readonly fetch: BackendFetch;
-}
-
-/**
- * Outcome of one backend sync: texts for the caller to write, or why nothing is written.
- */
-export type BackendSyncResult =
-  | {
-      readonly ok: true;
-      readonly document: string;
-      readonly state: string;
-      readonly mode: 'full' | 'delta';
-      readonly pulled: number;
-      readonly removed: number;
-      readonly refusals: readonly string[];
-    }
-  | { readonly ok: false; readonly reason: string };
-
-/**
- * What a backend module supplies: the repository-relative files it reads and writes, and one sync
- * over their texts. The module holds no I/O beyond the fetch it is given.
- *
- * @interface BackendModulePort
- * @property {{ env: string; state: string; tasks: string }} files - Env, sidecar, and task document paths.
- * @property {(input: BackendSyncInput) => Promise<BackendSyncResult>} sync - One sync.
- */
-export interface BackendModulePort {
-  readonly files: { readonly env: string; readonly state: string; readonly tasks: string };
-  sync(input: BackendSyncInput): Promise<BackendSyncResult>;
 }

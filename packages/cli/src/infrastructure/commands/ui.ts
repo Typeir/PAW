@@ -32,10 +32,7 @@ import {
   createNodeConfigDocument,
   createNodeFileReader,
   createNodeFs,
-  createNodeModuleResolver,
   createNodeRecentRoutes,
-  readRepoTasks,
-  syncRepoBackends,
 } from '@paw/adapters';
 import {
   configControl,
@@ -52,7 +49,6 @@ import {
   mergeControl,
   nodeRuntime,
   plansControl,
-  tasksControl,
   probeConsoleEndpoint,
   readConsoleEndpoint,
   recordConsoleEndpoint,
@@ -395,7 +391,6 @@ export async function runUi(
         enforcementControl(scope),
         configControl(createNodeConfigDocument(scope)),
         plansControl(scope),
-        tasksControl((full) => syncRepoBackends(scope(), full, fetch, () => new Date().toISOString())),
       );
   const daemon = await runDaemon(
     {
@@ -407,8 +402,6 @@ export async function runUi(
       recent,
       logSink: createNodeLogSink(resolve(root, '.paw', 'daemon.log')),
       providers: () => listProviders(scope()),
-      moduleResolver: createNodeModuleResolver(root),
-      tasks: () => readRepoTasks(scope()),
       violations: enforcementViolations(scope),
       onAttach: (path, mode) => {
         void approveAttach(path, mode, () => handle);
@@ -458,7 +451,7 @@ export async function runUi(
       ? `releasing the herd (${live ? 'live' : 'fake'} model)${live && !gates ? ` · ${GATES_OFF_NOTICE}` : ''} · the console fills in as it lands`
       : 'no run released · pass --run to dispatch',
     control
-      ? 'control enabled · the console may edit bindings, prune violations, sync tasks, and stop enforcement · pass --read-only to forbid it'
+      ? 'control enabled · the console may edit bindings, prune violations, and stop enforcement · pass --read-only to forbid it'
       : 'read-only · the console cannot write · drop --read-only to let it',
     args.flags.has('headless')
       ? 'headless · open that URL for the console yourself · ctrl-c to stop'

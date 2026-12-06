@@ -36,8 +36,6 @@ export type Section =
   | 'roles'
   | 'keys'
   | 'connectors'
-  | 'modules'
-  | 'tasks'
   | 'swarm'
   | 'logs';
 

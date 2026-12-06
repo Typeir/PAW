@@ -18,8 +18,8 @@ describe('isEnvFile', () => {
     '.envrc',
     '.env_backup',
     '.paw/deepseek.provider.env',
-    'C:/repo/.paw/rally.provider.env',
-    'C:\\repo\\.paw\\rally.provider.env',
+    'C:/repo/.paw/acme.provider.env',
+    'C:\\repo\\.paw\\acme.provider.env',
     'prod.env',
     '--env-file=.env',
   ])('treats %s as an environment file', (path) => {
