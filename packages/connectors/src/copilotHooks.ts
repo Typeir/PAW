@@ -6,9 +6,11 @@
  * {@link PawEvent}, and canonical {@link PawResponse} back to the hook output
  * shape.
  *
- * The event names here are unverified against a live Copilot session — GitHub
- * documents camelCase (`preToolUse`), this maps PascalCase. Dump a real hook
- * payload before trusting either. See `.ignore/tasks/CLAUDE-CODE-HOISTING.md` §2.
+ * A PascalCase key in `hooks.json` makes the Copilot harness send
+ * `hook_event_name` and snake_case fields; a camelCase key sends camelCase
+ * fields without an event name, and `paw hook` fills it in. `Stop` (`agentStop`)
+ * ends a turn and is no PAW event. {@link SESSION_CLOSED} says which
+ * `SessionEnd` is a session end.
  *
  * @module @paw/connectors/copilotHooks
  * @version 0.0.0
@@ -35,8 +37,16 @@ const COPILOT_EVENT_NAME: Record<PawEventType, string> = {
   'prompt.submitted': 'UserPromptSubmit',
   'tool.pre': 'PreToolUse',
   'tool.post': 'PostToolUse',
-  'session.end': 'Stop',
+  'session.end': 'SessionEnd',
 };
+
+/**
+ * `SessionEnd` reason that means the session closed. The other reasons
+ * (`complete`, `error`, `abort`, `timeout`) say how one agent run ended. The
+ * runtime inside VS Code's Copilot Chat extension sends those after every turn
+ * of a session that goes on.
+ */
+const SESSION_CLOSED = 'user_exit';
 
 /**
  * Copilot agent tools that never write a file, under each name a hook payload
@@ -129,13 +139,10 @@ export const copilotHooksConnector: HostConnector = {
           sessionId: session,
           source: str(r.source) ?? 'unknown',
         };
-      case 'Stop':
-        return {
-          type: 'session.end',
-          sessionId: session,
-          reason: str(r.reason) ?? 'stop',
-          nested: r.stop_hook_active === true,
-        };
+      case 'SessionEnd':
+        return r.reason === SESSION_CLOSED
+          ? { type: 'session.end', sessionId: session, reason: SESSION_CLOSED }
+          : null;
       default:
         return null;
     }

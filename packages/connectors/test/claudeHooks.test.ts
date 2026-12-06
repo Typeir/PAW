@@ -33,7 +33,7 @@ describe('claudeHooksConnector.eventName', () => {
     expect(c.eventName('tool.post')).toBe('PostToolUse');
     expect(c.eventName('prompt.submitted')).toBe('UserPromptSubmit');
     expect(c.eventName('session.start')).toBe('SessionStart');
-    expect(c.eventName('session.end')).toBe('Stop');
+    expect(c.eventName('session.end')).toBe('SessionEnd');
   });
 });
 
@@ -110,24 +110,16 @@ describe('claudeHooksConnector.toEvent', () => {
     expect(c.toEvent({ hook_event_name: 'SessionStart' })).toMatchObject({ source: 'unknown' });
   });
 
-  it('maps Stop, flagging a nested end and defaulting an absent reason', () => {
-    expect(
-      c.toEvent({ hookEventName: 'Stop', reason: 'done', stop_hook_active: true }),
-    ).toMatchObject({ type: 'session.end', reason: 'done', nested: true });
-    expect(c.toEvent({ hookEventName: 'Stop' })).toMatchObject({
-      type: 'session.end',
-      reason: 'stop',
-      nested: false,
-    });
+  it('never takes Stop for a session end, even when its hook runs session.end', () => {
+    expect(c.toEvent({ hook_event_name: 'Stop', hookEventName: 'SessionEnd' })).toBeNull();
   });
 
-  it('maps SessionEnd as a never-nested session end', () => {
+  it('maps SessionEnd, whatever its reason', () => {
     expect(c.toEvent({ hook_event_name: 'SessionEnd', reason: 'logout' })).toMatchObject({
       type: 'session.end',
       reason: 'logout',
-      nested: false,
     });
-    expect(c.toEvent({ hook_event_name: 'SessionEnd' })).toMatchObject({ reason: 'other' });
+    expect(c.toEvent({ hookEventName: 'SessionEnd' })).toMatchObject({ reason: 'other' });
   });
 });
 

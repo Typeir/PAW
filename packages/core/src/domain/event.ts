@@ -96,19 +96,17 @@ export interface SessionStartEvent {
 }
 
 /**
- * Session end — final-gate point.
+ * Session over. The end of a turn is not one.
  *
  * @interface SessionEndEvent
  * @property {'session.end'} type - Discriminant.
  * @property {string | null} sessionId - Host session id, or null.
  * @property {string} reason - Why it end (host-specific label).
- * @property {boolean} nested - Nested/re-entrant end, must ignore.
  */
 export interface SessionEndEvent {
   readonly type: 'session.end';
   readonly sessionId: string | null;
   readonly reason: string;
-  readonly nested: boolean;
 }
 
 /**

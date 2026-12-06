@@ -74,7 +74,7 @@ describe('copilotHooksConnector.eventName', () => {
     expect(c.eventName('tool.post')).toBe('PostToolUse');
     expect(c.eventName('prompt.submitted')).toBe('UserPromptSubmit');
     expect(c.eventName('session.start')).toBe('SessionStart');
-    expect(c.eventName('session.end')).toBe('Stop');
+    expect(c.eventName('session.end')).toBe('SessionEnd');
   });
 });
 
@@ -161,15 +161,29 @@ describe('copilotHooksConnector.toEvent', () => {
     });
   });
 
-  it('maps Stop, flagging nested ends and defaulting an absent reason', () => {
+  it('maps a SessionEnd that closed the session, from either payload format', () => {
+    const closed = { type: 'session.end', sessionId: 'S', reason: 'user_exit' };
     expect(
-      c.toEvent({ hook_event_name: 'Stop', reason: 'done', stop_hook_active: true }),
-    ).toMatchObject({ type: 'session.end', reason: 'done', nested: true });
-    expect(c.toEvent({ hook_event_name: 'Stop' })).toMatchObject({
-      type: 'session.end',
-      reason: 'stop',
-      nested: false,
-    });
+      c.toEvent({ hook_event_name: 'SessionEnd', session_id: 'S', reason: 'user_exit' }),
+    ).toEqual(closed);
+    expect(c.toEvent({ hookEventName: 'SessionEnd', sessionId: 'S', reason: 'user_exit' })).toEqual(
+      closed,
+    );
+  });
+
+  it.each(['complete', 'error', 'abort', 'timeout', undefined])(
+    'takes SessionEnd with reason %s for the end of a run, not of the session',
+    (reason) => {
+      expect(c.toEvent({ hook_event_name: 'SessionEnd', session_id: 'S', reason })).toBeNull();
+    },
+  );
+
+  it('never takes a turn end for a session end, even when its hook runs session.end', () => {
+    expect(c.toEvent({ hook_event_name: 'Stop', stop_reason: 'end_turn' })).toBeNull();
+    expect(
+      c.toEvent({ hookEventName: 'SessionEnd', hook_event_name: 'Stop', stop_reason: 'end_turn' }),
+    ).toBeNull();
+    expect(c.toEvent({ hookEventName: 'SessionEnd', stopReason: 'end_turn' })).toBeNull();
   });
 });
 

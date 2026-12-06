@@ -6,12 +6,12 @@
  * stay unaware of Claude Code. Map hook payload to canonical {@link PawEvent},
  * and canonical {@link PawResponse} back to the hook output shape.
  *
- * Claude Code carries a tool failure as its own event, `PostToolUseFailure`,
- * and separates `Stop` (turn ended) from `SessionEnd` (session over); both
- * become `session.end`, told apart by `reason`.
+ * Claude Code carries a tool failure as its own event, `PostToolUseFailure`.
+ * `SessionEnd` is the session end, whatever its reason; `Stop` ends a turn and
+ * is no PAW event.
  *
- * This connector renders decisions only. Denying a tool and refusing a stop are
- * exit codes, owned by the CLI shell that writes this output.
+ * This connector renders decisions only. Denying a tool is an exit code, owned
+ * by the CLI shell that writes this output.
  *
  * @module @paw/connectors/claudeHooks
  * @version 0.0.0
@@ -30,15 +30,14 @@ import {
 } from './hookPayload.js';
 
 /**
- * Host native name for each canonical event. `session.end` maps to `Stop`, the
- * turn boundary, because that is where a final gate can still change the turn.
+ * Host native name for each canonical event.
  */
 const CLAUDE_EVENT_NAME: Record<PawEventType, string> = {
   'session.start': 'SessionStart',
   'prompt.submitted': 'UserPromptSubmit',
   'tool.pre': 'PreToolUse',
   'tool.post': 'PostToolUse',
-  'session.end': 'Stop',
+  'session.end': 'SessionEnd',
 };
 
 /**
@@ -118,19 +117,11 @@ export const claudeHooksConnector: HostConnector = {
           sessionId: session,
           source: str(r.source) ?? 'unknown',
         };
-      case 'Stop':
-        return {
-          type: 'session.end',
-          sessionId: session,
-          reason: str(r.reason) ?? 'stop',
-          nested: r.stop_hook_active === true,
-        };
       case 'SessionEnd':
         return {
           type: 'session.end',
           sessionId: session,
           reason: str(r.reason) ?? 'other',
-          nested: false,
         };
       default:
         return null;
