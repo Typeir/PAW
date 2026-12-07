@@ -17,6 +17,7 @@ import type {
   DoctorReport,
   HealthReport,
   MemberProof,
+  MemberState,
   PrunePlan,
   RoleDoctorRow,
   SwarmPlan,
@@ -335,7 +336,17 @@ export function formatBrief<A>(
 }
 
 /**
- * Render herd dispatch result.
+ * Herd-line mark per member state.
+ */
+const HERD_MARK: Readonly<Record<MemberState, string>> = {
+  done: '✓',
+  skipped: '·',
+  failed: '✗',
+};
+
+/**
+ * Render herd dispatch result. A failed member's reason prints in the proof
+ * lines, not here.
  *
  * @param {DispatchResult} result - Result from `dispatchSwarm`.
  * @returns {string[]} Terminal lines.
@@ -345,10 +356,12 @@ export function formatHerd(result: DispatchResult): string[] {
     return formatPlanDoctor('(release refused)', result.findings);
   }
   const done = result.outcomes.filter((o) => o.state === 'done').length;
-  const skipped = result.outcomes.length - done;
-  const lines = [`herd: ${done} done · ${skipped} skipped`];
+  const failed = result.outcomes.filter((o) => o.state === 'failed').length;
+  const skipped = result.outcomes.length - done - failed;
+  const counts = `herd: ${done} done · ${skipped} skipped`;
+  const lines = [failed === 0 ? counts : `${counts} · ${failed} failed`];
   for (const o of result.outcomes) {
-    lines.push(`  ${o.state === 'done' ? '✓' : '·'} member ${o.member} (${o.key})`);
+    lines.push(`  ${HERD_MARK[o.state]} member ${o.member} (${o.key})${o.state === 'failed' ? ' failed' : ''}`);
   }
   return lines;
 }
@@ -365,11 +378,16 @@ export function formatProof(proofs: readonly MemberProof[]): string[] {
   const proved = proofs.filter((p) => p.state === 'proved').length;
   const unproved = proofs.filter((p) => p.state === 'unproved').length;
   const violating = proofs.filter((p) => p.state === 'violating').length;
-  if (proved + unproved + violating === 0) {
+  const failed = proofs.filter((p) => p.state === 'failed').length;
+  if (proved + unproved + violating + failed === 0) {
     return ['targets: not enforced — no member that ran declares expectFiles'];
   }
-  const counts = `targets: ${proved} proved · ${unproved} unproved`;
-  const lines = [violating === 0 ? counts : `${counts} · ${violating} with open violations`];
+  const counts = [
+    `targets: ${proved} proved · ${unproved} unproved`,
+    ...(violating === 0 ? [] : [`${violating} with open violations`]),
+    ...(failed === 0 ? [] : [`${failed} failed`]),
+  ];
+  const lines = [counts.join(' · ')];
   for (const proof of proofs) {
     for (const why of proofFailures(proof)) {
       lines.push(`  ✗ member ${proof.member} (${proof.key}) — ${why}`);

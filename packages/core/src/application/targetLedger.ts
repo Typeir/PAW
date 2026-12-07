@@ -15,6 +15,7 @@
  */
 
 import {
+  failedMember,
   parentDir,
   proveMember,
   proveTarget,
@@ -31,7 +32,7 @@ import type { MemberOutcome } from './dispatchSwarm.js';
  * @interface TargetLedger
  * @property {() => Promise<void>} snapshot - Record current content of every declared file. Call before dispatch.
  * @property {() => Promise<readonly string[]>} createPlaceholders - Create an empty file at every declared path the snapshot found absent or empty, parents included. Returns those paths.
- * @property {(outcomes: readonly MemberOutcome[], wroteByPaw: readonly string[]) => Promise<MemberProof[]>} prove - Re-read every declared file and judge each member against its snapshot.
+ * @property {(outcomes: readonly MemberOutcome[], wroteByPaw: readonly string[]) => Promise<MemberProof[]>} prove - Re-read every declared file and judge each member against its snapshot; a `failed` outcome is judged `failed` with its reason.
  */
 export interface TargetLedger {
   snapshot(): Promise<void>;
@@ -91,6 +92,10 @@ export function openTargetLedger<A>(
       const wrote = new Set(wroteByPaw);
       const proofs: MemberProof[] = [];
       for (const outcome of outcomes) {
+        if (outcome.state === 'failed') {
+          proofs.push(failedMember(outcome.member, outcome.key, outcome.reason ?? ''));
+          continue;
+        }
         const ran = outcome.state === 'done';
         const targets: TargetProof[] = [];
         if (ran) {

@@ -3,7 +3,8 @@
  *
  * @fileoverview Run full swarm loop with inline fake model and role
  * registry: doctor refuse, clean dispatch, skip predicate, resume via
- * alreadyDone, loud throw when role resolve to no model. Cover
+ * alreadyDone, failed member on a rejected model call, loud throw when role
+ * resolve to no model. Cover
  * `dispatchSwarm.ts` full 100%, zero adapter, zero provider.
  *
  * @module @paw/core/test/application/dispatchSwarm
@@ -227,6 +228,50 @@ describe('dispatchSwarm', () => {
         files: reader(),
       }),
     ).rejects.toThrow('no such file: missing.md');
+  });
+
+  it('settles a member whose model call rejects as failed and runs every other member', async () => {
+    const seen: string[] = [];
+    const hanging: ModelPort = {
+      complete: async (req) => {
+        seen.push(req.prompt);
+        if (req.prompt === 'brief-1') {
+          throw new Error('Timeout after 600000ms waiting for session.idle');
+        }
+        return { content: `ran:${req.prompt}`, inputTokens: 1, outputTokens: 1 };
+      },
+    };
+    const events: DispatchEvent[] = [];
+    const res = await dispatchSwarm(plan({ args: { n: 4 } }), {
+      registry: registry({ port: hanging }),
+      files: reader(),
+      concurrency: 2,
+      onProgress: (event) => {
+        events.push(event);
+      },
+    });
+    expect(res.released).toBe(true);
+    expect(seen.sort()).toEqual(['brief-0', 'brief-1', 'brief-2', 'brief-3']);
+    expect(res.outcomes.map((o) => o.state)).toEqual(['done', 'failed', 'done', 'done']);
+    expect(res.outcomes[1]).toEqual({
+      member: 1,
+      key: 'k1',
+      state: 'failed',
+      reason: 'Timeout after 600000ms waiting for session.idle',
+    });
+    const settledFailed = events.find((e) => e.phase === 'settled' && e.member === 1);
+    expect(settledFailed?.outcome?.state).toBe('failed');
+  });
+
+  it('names a non-Error rejection by its string form', async () => {
+    const rejecting: ModelPort = {
+      complete: () => Promise.reject('socket hang up'),
+    };
+    const res = await dispatchSwarm(plan({ args: { n: 1 } }), {
+      registry: registry({ port: rejecting }),
+      files: reader(),
+    });
+    expect(res.outcomes).toEqual([{ member: 0, key: 'k0', state: 'failed', reason: 'socket hang up' }]);
   });
 
   it('throws loudly when the role resolves to no model', async () => {

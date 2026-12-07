@@ -15,7 +15,8 @@
  * Handlers here are the process shell (stdin, dynamic import, sockets,
  * `process.exit`). This file and all under `commands/` are excluded from unit
  * coverage and exercised by E2E that spawn this entry. Unknown command or
- * malformed input exits non-zero with a message.
+ * malformed input exits non-zero with a message. Every command but `__pawd` and
+ * `__ensure` exits 129 once the process that launched it is gone.
  *
  * @module @paw/cli/infrastructure/main
  * @version 0.0.0
@@ -28,6 +29,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRegistry, runDoctor, type ModelPort } from '@paw/core';
+import { pidAlive, stopsWithParent, watchParent } from '../application/parentWatch.js';
 import { formatDoctor, formatHelp } from '../domain/format.js';
 import { runCheck } from './commands/check.js';
 import { runConfig } from './commands/config.js';
@@ -154,6 +156,38 @@ async function main(): Promise<number> {
   }
   throw new Error(`unknown command "${command}" — run \`paw help\` for the command list`);
 }
+
+/**
+ * Exit code when the launching parent is gone: 128 + SIGHUP.
+ */
+const PARENT_GONE_EXIT = 129;
+
+/**
+ * Stop this process once its launching parent is gone, so a killed wrapper
+ * leaves no CLI behind. Skipped for the commands {@link stopsWithParent} names.
+ *
+ * @param {string | undefined} command - First CLI word.
+ */
+function stopWithParent(command: string | undefined): void {
+  if (!stopsWithParent(command)) {
+    return;
+  }
+  watchParent({
+    parentPid: () => process.ppid,
+    alive: (pid) => pidAlive(pid, (target, signal) => process.kill(target, signal)),
+    every: (tick, ms) => {
+      const timer = setInterval(tick, ms);
+      timer.unref();
+      return () => clearInterval(timer);
+    },
+    onGone: (parent) => {
+      process.stderr.write(`paw: parent process ${parent} is gone · stopping\n`);
+      process.exit(PARENT_GONE_EXIT);
+    },
+  });
+}
+
+stopWithParent(process.argv[2]);
 
 main()
   .then((code) => process.exit(code))

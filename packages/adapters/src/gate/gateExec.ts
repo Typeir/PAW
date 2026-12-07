@@ -152,9 +152,49 @@ function scopeOf(
 }
 
 /**
+ * Whether a gate gets every file git does not ignore.
+ *
+ * @param {QualityGate} gate - Gate to test.
+ * @returns {boolean} True for the secrets gate and for one that declares `everyFile`.
+ */
+function seesEveryFile(gate: QualityGate): boolean {
+  return gate.everyFile === true || gate.id === SECRETS_GATE_ID;
+}
+
+/**
+ * Whether a gate has something to check: a path with an extension it declares.
+ * One that declares none, or sees every file, applies to any path.
+ *
+ * @param {QualityGate} gate - Gate to test.
+ * @param {readonly string[]} paths - Paths the gate gets, deletions included.
+ * @returns {boolean} False when there is no path.
+ */
+export function gateApplies(gate: QualityGate, paths: readonly string[]): boolean {
+  const extensions = Array.isArray(gate.appliesTo) ? gate.appliesTo : [];
+  const takesAny = extensions.length === 0 || seesEveryFile(gate);
+  return paths.some((file) => takesAny || extensions.some((ext) => file.endsWith(ext)));
+}
+
+/**
+ * Passing result of a gate that did not run.
+ *
+ * @param {QualityGate} gate - Gate skipped.
+ * @returns {GateResult} Passed, no findings, zero files checked.
+ */
+function notApplicable(gate: QualityGate): GateResult {
+  return {
+    gate: gate.id,
+    passed: true,
+    severity: 'info',
+    findings: [],
+    stats: { filesChecked: 0, findingsCount: 0, durationMs: 0 },
+  };
+}
+
+/**
  * Run one gate. Derive `passed` from the findings left after ignores; contain
- * any throw as critical `gate-error`, which no directive suppresses. A gate with
- * no path left to see does not run and passes. A gate that declares `noDirectives`
+ * any throw as critical `gate-error`, which no directive suppresses. A gate that
+ * applies to no path does not run and passes. A gate that declares `noDirectives`
  * keeps every finding on a file it may see.
  *
  * @param {QualityGate} gate - Gate to run.
@@ -165,14 +205,8 @@ async function runGate(
   gate: QualityGate,
   { ignored, paths, context }: GateScope,
 ): Promise<GateResult> {
-  if (paths.length === 0) {
-    return {
-      gate: gate.id,
-      passed: true,
-      severity: 'info',
-      findings: [],
-      stats: { filesChecked: 0, findingsCount: 0, durationMs: 0 },
-    };
+  if (!gateApplies(gate, paths)) {
+    return notApplicable(gate);
   }
   const start = performance.now();
   try {
@@ -251,8 +285,9 @@ function assemble(
 }
 
 /**
- * Run already-loaded gates against edited files, assemble report.
- * Shared by both loaders. The report names the files at least one gate could see.
+ * Run already-loaded gates against edited files, assemble report. A gate that
+ * {@link gateApplies} rules out is reported passed and never called. Shared by
+ * both loaders. The report names the files at least one gate could see.
  * A path the index deletes was tracked, so git does not ignore it, and only a
  * gate that declares `deletions` gets it.
  *
@@ -281,7 +316,7 @@ export async function executeGates(
   const seen = new Set(general.paths);
   const results: GateResult[] = [];
   for (const gate of gates) {
-    const everyFile = gate.everyFile || gate.id === SECRETS_GATE_ID;
+    const everyFile = seesEveryFile(gate);
     const scope =
       everyFile || gate.deletions
         ? scopeOf(

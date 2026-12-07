@@ -3,14 +3,15 @@
  *
  * @fileoverview Pin the bridge between a herd session's SDK hooks and pawd:
  * each hook relays its canonical event and payload, passes pawd's answer back,
- * and fails open — reporting why — when pawd gives no answer or the call throws.
+ * and fails open — reporting why, once per distinct reason per run — when pawd
+ * gives no answer or the call throws.
  *
  * @module @paw/daemon/test/herdHooks
  */
 
 import { describe, expect, it } from 'vitest';
 import type { PawEventType } from '@paw/core';
-import { createHerdHooks } from '../src/application/herdHooks.js';
+import { ONCE_PER_RUN, createHerdHooks, oncePerReason } from '../src/application/herdHooks.js';
 
 /**
  * Dispatch fake: record every call, answer with `answer`.
@@ -81,13 +82,48 @@ describe('createHerdHooks', () => {
     const reasons: string[] = [];
     const hooks = createHerdHooks(recorder(null).dispatch, (reason) => reasons.push(reason), true);
     expect(await hooks.onPreToolUse({ toolName: 'edit', toolArgs: {} }, session)).toBeUndefined();
-    expect(reasons).toEqual(['tool.pre: pawd gave no answer · allowed without enforcement']);
+    expect(reasons).toEqual([`tool.pre: pawd gave no answer · allowed without enforcement${ONCE_PER_RUN}`]);
   });
 
   it('fails open and says so when the call throws', async () => {
     const reasons: string[] = [];
     const hooks = createHerdHooks(recorder(new Error('pipe closed')).dispatch, (reason) => reasons.push(reason), true);
     expect(await hooks.onPostToolUse({ toolName: 'edit', toolArgs: {} }, session)).toBeUndefined();
-    expect(reasons).toEqual(['tool.post: Error: pipe closed · allowed without enforcement']);
+    expect(reasons).toEqual([`tool.post: Error: pipe closed · allowed without enforcement${ONCE_PER_RUN}`]);
+  });
+
+  it('reports each failure reason once per run however many calls hit it', async () => {
+    const reasons: string[] = [];
+    const hooks = createHerdHooks(recorder(null).dispatch, (reason) => reasons.push(reason), true);
+    const input = { toolName: 'edit', toolArgs: { path: 'answers/q.md' } };
+    for (let call = 0; call < 50; call += 1) {
+      expect(await hooks.onPostToolUse(input, { sessionId: `member-${call % 7}` })).toBeUndefined();
+      expect(await hooks.onPreToolUse(input, session)).toBeUndefined();
+    }
+    expect(reasons).toEqual([
+      `tool.post: pawd gave no answer · allowed without enforcement${ONCE_PER_RUN}`,
+      `tool.pre: pawd gave no answer · allowed without enforcement${ONCE_PER_RUN}`,
+    ]);
+  });
+
+  it('starts a fresh tally for each set of hooks, one per run', async () => {
+    const reasons: string[] = [];
+    for (let run = 0; run < 2; run += 1) {
+      const hooks = createHerdHooks(recorder(null).dispatch, (reason) => reasons.push(reason), true);
+      await hooks.onPostToolUse({ toolName: 'edit', toolArgs: {} }, session);
+      await hooks.onPostToolUse({ toolName: 'edit', toolArgs: {} }, session);
+    }
+    expect(reasons).toHaveLength(2);
+  });
+});
+
+describe('oncePerReason', () => {
+  it('passes each distinct reason through once, suffixed', () => {
+    const seen: string[] = [];
+    const sink = oncePerReason((reason) => seen.push(reason));
+    sink('a');
+    sink('b');
+    sink('a');
+    expect(seen).toEqual([`a${ONCE_PER_RUN}`, `b${ONCE_PER_RUN}`]);
   });
 });

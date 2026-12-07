@@ -4,7 +4,8 @@
  * @fileoverview Input boundary of PAW loop. Connector hand canonical
  * {@link PawEvent} here; route to right use-case, return canonical
  * {@link PawResponse}. Host-agnostic: same routing run whether event come from
- * Copilot CLI, SDK, VS Code, or future host. `session.start` returns `noop`.
+ * Copilot CLI, SDK, VS Code, or future host. `session.start` and the `tool.post`
+ * of an exempt tool return `noop`.
  *
  * @module @paw/core/application/handleEvent
  * @version 0.0.0
@@ -25,7 +26,7 @@ import type { LateGates } from './lateGates.js';
  *
  * @interface HandleDeps
  * @property {StorePort} store - Violation store, for enforcement decision.
- * @property {ReadonlySet<string>} exemptTools - Read-only tools no violate ever block.
+ * @property {ReadonlySet<string>} exemptTools - Read-only tools no violate ever block; their `tool.post` runs no gate.
  * @property {(path: string) => boolean} isIgnored - Say if path pawignored.
  * @property {GateRunner} [gates] - Run gates on edited files for `tool.post`; omit to skip detection.
  * @property {LateGates} [late] - Detached gates, to run behind the hooks; omit for none.
@@ -86,7 +87,7 @@ export async function handleEvent(
       return decisionToResponse(await checkTool(deps, req));
     }
     case 'tool.post': {
-      if (!deps.gates) {
+      if (!deps.gates || deps.exemptTools.has(event.toolName)) {
         return { kind: 'noop' };
       }
       return checkEdit(

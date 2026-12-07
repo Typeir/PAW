@@ -177,6 +177,24 @@ describe('handleEvent', () => {
     expect(escalated).toEqual(['s']);
   });
 
+  it('runs no gate after a read-only tool, since it edited nothing', async () => {
+    const asked: string[] = [];
+    const r = await handleEvent(
+      { ...toolPost(), toolName: 'read_file' } as PawEvent,
+      deps({
+        gates: {
+          runForFiles: async (paths) => {
+            asked.push('gates');
+            return failingGates.runForFiles(paths);
+          },
+        },
+        late: { request: () => asked.push('late') },
+      }),
+    );
+    expect(r).toEqual({ kind: 'noop' });
+    expect(asked).toEqual([]);
+  });
+
   it('is a noop for events it does not act on yet', async () => {
     const r = await handleEvent(
       { type: 'session.start', sessionId: 's', source: 'startup' },

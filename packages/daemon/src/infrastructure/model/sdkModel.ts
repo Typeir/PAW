@@ -59,6 +59,7 @@ class PawEgress extends CopilotRequestHandler {
  * @property {string} workingDirectory - Absolute root member built-in file and shell tool operate within; served repository.
  * @property {boolean} safemode - When true, member deny shell — option-A surface.
  * @property {unknown} hooks - SDK session hooks every member session carries.
+ * @property {number} [deadlineMs] - Wall-clock ceiling for one completion; default 600 s.
  */
 export interface OpenSdkModelOptions {
   readonly provider: ProviderBlock;
@@ -67,6 +68,7 @@ export interface OpenSdkModelOptions {
   readonly workingDirectory: string;
   readonly safemode: boolean;
   readonly hooks: unknown;
+  readonly deadlineMs?: number;
 }
 
 /**
@@ -107,6 +109,7 @@ export async function openSdkModel(
       onPermissionRequest: approveAll,
       hooks: options.hooks,
     },
+    options.deadlineMs,
   );
   return {
     port: createCopilotSdkModel(run),

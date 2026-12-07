@@ -3,7 +3,7 @@
  * shared client with model, provider block, working directory, tools resolved
  * from request canonical grant, and injected permission handler; return reply
  * content with token usage egress record for that session; always disconnect
- * session; and throw when no usage seen. Test with fake client and pre-seeded
+ * session; abort a session whose send timed out; and throw when no usage seen. Test with fake client and pre-seeded
  * usage map, so Copilot runtime stay out of unit tier.
  *
  * @module @paw/daemon/test/model/sdkSessionRun
@@ -11,6 +11,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
+  abortAfter,
   createSdkSessionRun,
   type AgentToolConfig,
   type SdkClientLike,
@@ -28,20 +29,31 @@ const AGENT: AgentToolConfig = {
   hooks: herdHooks,
 };
 
+/**
+ * Client whose every session is the given fake, with recording abort and disconnect.
+ *
+ * @param {Partial<SdkSessionLike> & { sessionId: string }} session - Session overrides.
+ * @returns {object} Client, its createSession spy, and the session's abort and disconnect spies.
+ */
 function fakeClient(session: Partial<SdkSessionLike> & { sessionId: string }): {
   client: SdkClientLike;
+  abort: ReturnType<typeof vi.fn>;
   disconnect: ReturnType<typeof vi.fn>;
   createSession: ReturnType<typeof vi.fn>;
 } {
   const disconnect = vi.fn(async () => undefined);
+  const abort = vi.fn(session.abort ?? (async () => undefined));
   const full: SdkSessionLike = {
     sessionId: session.sessionId,
     sendAndWait: session.sendAndWait ?? (async () => ({ data: { content: 'ok' } })),
+    abort,
     disconnect,
   };
   const createSession = vi.fn(async () => full);
-  return { client: { createSession }, disconnect, createSession };
+  return { client: { createSession }, abort, disconnect, createSession };
 }
+
+const TIMEOUT = 'Timeout after 600000ms waiting for session.idle';
 
 describe('createSdkSessionRun', () => {
   it('runs an agentic completion under the working directory, publishes the output cap for the egress, then clears it', async () => {
@@ -146,5 +158,59 @@ describe('createSdkSessionRun', () => {
     await expect(run({ model: 'm', prompt: 'p', maxOutputTokens: 512 })).rejects.toThrow(/no usage recorded/i);
     expect(disconnect).toHaveBeenCalledOnce();
     expect(maxTokens.has('s3')).toBe(false);
+  });
+
+  it('aborts then disconnects a session that hit its deadline, rethrowing the timeout and dropping partial usage', async () => {
+    const usage = new Map<string, TokenUsage>([['s6', { inputTokens: 9, outputTokens: 9 }]]);
+    const maxTokens = new Map<string, number>();
+    const order: string[] = [];
+    const { client, abort, disconnect } = fakeClient({
+      sessionId: 's6',
+      sendAndWait: async (_message, timeoutMs) => {
+        order.push(`send:${timeoutMs}`);
+        throw new Error(TIMEOUT);
+      },
+      abort: async () => {
+        order.push('abort');
+      },
+    });
+    disconnect.mockImplementation(async () => {
+      order.push('disconnect');
+    });
+    const run = createSdkSessionRun(client, PROVIDER, usage, maxTokens, AGENT, 25);
+    await expect(run({ model: 'm', prompt: 'p', maxOutputTokens: 512 })).rejects.toThrow(TIMEOUT);
+    expect(order).toEqual(['send:25', 'abort', 'disconnect']);
+    expect(abort).toHaveBeenCalledOnce();
+    expect(usage.has('s6')).toBe(false);
+    expect(maxTokens.has('s6')).toBe(false);
+  });
+
+  it('never aborts a session whose send succeeded', async () => {
+    const usage = new Map<string, TokenUsage>([['s7', { inputTokens: 1, outputTokens: 1 }]]);
+    const { client, abort } = fakeClient({ sessionId: 's7' });
+    await createSdkSessionRun(client, PROVIDER, usage, new Map(), AGENT)({ model: 'm', prompt: 'p' });
+    expect(abort).not.toHaveBeenCalled();
+  });
+});
+
+describe('abortAfter', () => {
+  it('hands back the cause when the abort succeeds', async () => {
+    const cause = new Error(TIMEOUT);
+    const { client } = fakeClient({ sessionId: 'a1' });
+    const session = await client.createSession({});
+    expect(await abortAfter(session, cause)).toBe(cause);
+  });
+
+  it('names both failures when the abort rejects too', async () => {
+    const { client } = fakeClient({
+      sessionId: 'a2',
+      abort: async () => {
+        throw new Error('runtime gone');
+      },
+    });
+    const session = await client.createSession({});
+    const err = await abortAfter(session, new Error(TIMEOUT));
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe(`${TIMEOUT}; abort also failed: runtime gone`);
   });
 });

@@ -36,9 +36,16 @@ export interface TargetProof {
 /**
  * Verdict for one member. `undeclared` mean the plan declare no `expectFiles`
  * for it, so nothing can be enforced; `skipped` mean it never ran; `violating`
- * mean it produced its files and they hold open violations.
+ * mean it produced its files and they hold open violations; `failed` mean its
+ * model call rejected.
  */
-export type MemberProofState = 'proved' | 'unproved' | 'violating' | 'undeclared' | 'skipped';
+export type MemberProofState =
+  | 'proved'
+  | 'unproved'
+  | 'violating'
+  | 'undeclared'
+  | 'skipped'
+  | 'failed';
 
 /**
  * One member and what it produced.
@@ -47,8 +54,9 @@ export type MemberProofState = 'proved' | 'unproved' | 'violating' | 'undeclared
  * @property {number} member - Zero-based member index.
  * @property {string} key - Member resume key.
  * @property {MemberProofState} state - Whether it produced what it declared.
- * @property {readonly TargetProof[]} targets - One entry per declared file; empty when skipped or undeclared.
+ * @property {readonly TargetProof[]} targets - One entry per declared file; empty when skipped, failed, or undeclared.
  * @property {readonly Violation[]} violations - Open violations in its declared files; non-empty only when `violating`.
+ * @property {string} [reason] - Why its model call rejected; present only when `failed`.
  */
 export interface MemberProof {
   readonly member: number;
@@ -56,6 +64,7 @@ export interface MemberProof {
   readonly state: MemberProofState;
   readonly targets: readonly TargetProof[];
   readonly violations: readonly Violation[];
+  readonly reason?: string;
 }
 
 /**
@@ -120,6 +129,19 @@ export function proveMember(
 }
 
 /**
+ * Verdict for a member whose model call rejected. Its declared files are not
+ * judged.
+ *
+ * @param {number} member - Zero-based member index.
+ * @param {string} key - Member resume key.
+ * @param {string} reason - Rejection message.
+ * @returns {MemberProof} A `failed` verdict carrying the reason.
+ */
+export function failedMember(member: number, key: string, reason: string): MemberProof {
+  return { member, key, state: 'failed', targets: [], violations: [], reason };
+}
+
+/**
  * Members that ran and did not produce what they declared.
  *
  * @param {readonly MemberProof[]} proofs - Every member verdict.
@@ -172,9 +194,12 @@ const UNPROVED_REASON: Readonly<Record<'empty' | 'unchanged', string>> = {
  * Why a member failed, one line per failing file.
  *
  * @param {MemberProof} proof - One verdict.
- * @returns {string[]} `<reason>: <path>` per unproduced file, `<path> holds N open violation(s): <rules>` per violating file; empty for any other state.
+ * @returns {string[]} `<reason>: <path>` per unproduced file, `<path> holds N open violation(s): <rules>` per violating file, the rejection message for a failed member; empty for any other state.
  */
 export function proofFailures(proof: MemberProof): string[] {
+  if (proof.state === 'failed') {
+    return [`model call failed: ${proof.reason ?? 'no reason given'}`];
+  }
   if (proof.state === 'unproved') {
     return proof.targets.flatMap((t) =>
       t.state === 'written' ? [] : [`${UNPROVED_REASON[t.state]}: ${t.path}`],

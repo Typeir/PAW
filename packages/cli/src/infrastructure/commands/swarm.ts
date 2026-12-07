@@ -25,6 +25,7 @@ import {
   doctorPlanWithBinding,
   judgeViolations,
   openTargetLedger,
+  type MemberProofState,
   type ModelCapabilities,
   type ModelPort,
   type PlanBinding,
@@ -128,6 +129,11 @@ export async function openPolicedHerd(
 }
 
 /**
+ * Proof states that make `swarm run` exit 1.
+ */
+export const FAILING_PROOFS: ReadonlySet<MemberProofState> = new Set(['unproved', 'violating', 'failed']);
+
+/**
  * Notice printed when a live herd runs with gates off.
  */
 export const GATES_OFF_NOTICE =
@@ -170,7 +176,7 @@ export async function planBinding(live: boolean): Promise<PlanBinding | null> {
  *
  * @param {string[]} rest - Words after `swarm`.
  * @param {(lines: string[]) => void} print - Line printer.
- * @returns {Promise<number>} Exit code: 0 when ok, 1 when the plan is refused or a member did not produce the file it declared.
+ * @returns {Promise<number>} Exit code: 0 when ok, 1 when the plan is refused, a member did not produce the file it declared, or a member's model call failed.
  */
 export async function runSwarm(
   rest: string[],
@@ -280,7 +286,7 @@ export async function runSwarm(
       }
       const proofs = judgeViolations(proved, open ?? []);
       print(formatProof(proofs));
-      const produced = proofs.every((proof) => proof.state !== 'unproved' && proof.state !== 'violating');
+      const produced = proofs.every((proof) => !FAILING_PROOFS.has(proof.state));
       return result.released && produced ? 0 : 1;
     } finally {
       await close();

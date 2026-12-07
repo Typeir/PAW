@@ -78,6 +78,8 @@ decides what they do:
 A gate declares either `check`, its own code, or `tool`, a command whose output PAW reads. Examples for
 ESLint and `tsc`: [docs/16-linters-as-gates.md](docs/16-linters-as-gates.md).
 
+- A gate runs only when one of the paths it gets ends with an entry of `appliesTo`. An empty list, `everyFile`,
+  and the secrets gate take any path. A `tool.post` from a read-only tool runs no gate.
 - A tool that does not start, times out, prints something unexpected, or fails without a finding is a
   `gate-error`, which is critical. Findings on files the gate was not given are dropped.
 - **`detached: true`** runs a gate after the hook has answered. Its findings are project-scoped and

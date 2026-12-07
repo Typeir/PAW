@@ -6,7 +6,9 @@
  * the provider. The stub returns token counts 42/7. Runs through daemon-owned
  * BYOK egress. A second case has the stub request two `view` calls and proves
  * the runtime runs both through the herd hooks, honours a deny, and fires the
- * post-tool hook only for the call that ran.
+ * post-tool hook only for the call that ran. A third has the stub never answer
+ * one member of a herd and proves that member settles failed at its deadline
+ * while the others settle done.
  *
  * @module @paw/daemon/test/model/sdkModel.integration
  */
@@ -14,10 +16,11 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buildRegistry, dispatchSwarm } from '@paw/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHerdHooks } from '../../src/application/herdHooks.js';
 import { openSdkModel } from '../../src/infrastructure/model/sdkModel.js';
-import { startStubProvider, text, toolCall } from '../support/stubProvider.js';
+import { hang, startStubProvider, text, toolCall } from '../support/stubProvider.js';
 
 const LIVE = process.env.PAW_SDK_LIVE === '1';
 
@@ -54,6 +57,55 @@ describe.skipIf(!LIVE)('SDK model egress (integration)', () => {
       await provider.close();
     }
   }, 90_000);
+
+  it('fails a member that never reaches session.idle by its deadline and settles every other member', async () => {
+    const provider = await startStubProvider((request) =>
+      request.prompt.includes('member 1') ? hang() : text(`answer for ${request.prompt.slice(-8)}`),
+    );
+    home = await mkdtemp(join(tmpdir(), 'paw-sdk-deadline-'));
+    const { port, close } = await openSdkModel({
+      provider: { type: 'openai', baseUrl: provider.baseUrl },
+      authToken: () => 'sk-stub',
+      baseDirectory: join(home, '.copilot-home'),
+      workingDirectory: home,
+      safemode: false,
+      hooks: {},
+      deadlineMs: 8_000,
+    });
+    const caps = {
+      contextTokens: 128_000,
+      maxOutputTokens: 8_192,
+      tools: true,
+      structuredOutput: true,
+      reasoning: true,
+      vision: false,
+      costClass: 'cheap',
+    } as const;
+
+    try {
+      const result = await dispatchSwarm(
+        {
+          name: 'deadline',
+          role: 'edit.apply',
+          args: {},
+          members: 3,
+          brief: (_a, m) => `Say hello, member ${m}`,
+          key: (_a, m) => `m${m}`,
+        },
+        {
+          registry: buildRegistry({ models: { stub: caps }, roles: { 'edit.apply': 'stub' } }, () => port),
+          files: { read: async () => '' },
+          concurrency: 3,
+        },
+      );
+      expect(result.outcomes.map((o) => `${o.key}:${o.state}`)).toEqual(['m0:done', 'm1:failed', 'm2:done']);
+      expect(result.outcomes[1]?.reason).toMatch(/timeout|timed out/i);
+      expect(result.outcomes[0]?.content).toContain('answer for');
+    } finally {
+      await provider.close();
+      await close();
+    }
+  }, 120_000);
 
   it('runs every member tool call through the herd hooks and honours a deny', async () => {
     home = await mkdtemp(join(tmpdir(), 'paw-sdk-hooks-'));

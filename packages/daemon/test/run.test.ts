@@ -10,6 +10,7 @@
  */
 
 import {
+  failedMember,
   judgeViolations,
   proveMember,
   type DispatchEvent,
@@ -258,6 +259,43 @@ describe('trackRun', () => {
 
     // Live view matches the authoritative end-of-run view when the run finishes.
     expect(tracker.progress()).toEqual(toRunProgress(result, 'r', 't', []));
+  });
+
+  it('counts a failed member as failed with its reason, and agrees with the finished result', () => {
+    const tracker = trackRun('r', 't');
+    tracker.apply(started(0));
+    tracker.apply(started(1));
+    tracker.apply(settled(0, 'done', 'a'));
+    const reason = 'Timeout after 600000ms waiting for session.idle';
+    const failedOutcome = { member: 1, key: 'm1.mdx', state: 'failed' as const, reason };
+    const progress = tracker.apply({ phase: 'settled', member: 1, key: 'm1.mdx', total: 2, outcome: failedOutcome });
+
+    expect(progress).toMatchObject({ done: 1, failed: 1, skipped: 0, confirmed: 1, running: 0 });
+    expect(progress.members[1]).toEqual({
+      member: 1,
+      key: 'm1.mdx',
+      state: 'failed',
+      level: null,
+      note: `model call failed: ${reason}`,
+    });
+    const result: DispatchResult = {
+      released: true,
+      findings: [],
+      outcomes: [{ member: 0, key: 'm0.mdx', state: 'done', content: 'a' }, failedOutcome],
+    };
+    expect(toRunProgress(result, 'r', 't', [failedMember(1, 'm1.mdx', reason)])).toEqual(progress);
+  });
+
+  it('notes a failed member that carries no reason', () => {
+    const tracker = trackRun('r', 't');
+    const progress = tracker.apply({
+      phase: 'settled',
+      member: 0,
+      key: 'm0.mdx',
+      total: 1,
+      outcome: { member: 0, key: 'm0.mdx', state: 'failed' },
+    });
+    expect(progress.members[0]?.note).toBe('model call failed: ');
   });
 
   it('ignores a settled event that carries no outcome', () => {

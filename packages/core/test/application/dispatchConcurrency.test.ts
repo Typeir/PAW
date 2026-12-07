@@ -199,8 +199,7 @@ describe('dispatchSwarm concurrency', () => {
     clearInterval(drain);
   });
 
-  it('lets members already in flight settle before it fails, so paid work is reported', async () => {
-    const started: number[] = [];
+  it('settles a rejected member failed and keeps every other member running', async () => {
     const settled: number[] = [];
     const port: ModelPort = {
       complete: async (request) => {
@@ -212,21 +211,44 @@ describe('dispatchSwarm concurrency', () => {
       },
     } as ModelPort;
 
-    await expect(
-      dispatchSwarm(planOf(6), {
-        registry: registryFor(port),
-        files: FILES,
-        concurrency: 3,
-        onProgress: (event) => {
-          if (event.phase === 'started') started.push(event.member);
-          if (event.phase === 'settled') settled.push(event.member);
-        },
-      }),
-    ).rejects.toThrow('provider said no');
+    const result = await dispatchSwarm(planOf(6), {
+      registry: registryFor(port),
+      files: FILES,
+      concurrency: 3,
+      onProgress: (event) => {
+        if (event.phase === 'settled') settled.push(event.member);
+      },
+    });
+
+    expect(settled.sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(result.outcomes.map((o) => o.state)).toEqual(['done', 'failed', 'done', 'done', 'done', 'done']);
+    expect(result.outcomes[1]?.reason).toBe('provider said no');
+  });
+
+  it('lets members already in flight settle before a throw fails the run, so paid work is reported', async () => {
+    const started: number[] = [];
+    const settled: number[] = [];
+    const model = trackingModel();
+    const run = dispatchSwarm(planOf(6), {
+      registry: registryFor(model.port),
+      files: FILES,
+      concurrency: 3,
+      onProgress: (event) => {
+        if (event.phase === 'started') started.push(event.member);
+        if (event.phase === 'settled') {
+          settled.push(event.member);
+          if (event.member === 1) {
+            throw new Error('watcher broke');
+          }
+        }
+      },
+    });
+    const drain = setInterval(() => model.releaseAll(), 1);
+    await expect(run).rejects.toThrow('watcher broke');
+    clearInterval(drain);
 
     expect(settled).toContain(0);
     expect(settled).toContain(2);
-    expect(settled).not.toContain(1);
     expect(started.length).toBeLessThan(6);
   });
 

@@ -4,7 +4,8 @@
  * @fileoverview OpenAI chat-completions stand-in for live runtime tests, on
  * loopback. Answers every request with the turn a script returns and records
  * each request. JSON replies only: a `stream: true` or non-JSON request gets a
- * 400 naming the refusal.
+ * 400 naming the refusal. A `hang` turn leaves its request unanswered until
+ * `close`, which drops every open connection.
  *
  * @module @paw/daemon/test/support/stubProvider
  */
@@ -54,7 +55,8 @@ export interface StubRequest {
  */
 export type StubTurn =
   | { readonly kind: 'tool'; readonly name: string; readonly args: unknown }
-  | { readonly kind: 'text'; readonly content: string };
+  | { readonly kind: 'text'; readonly content: string }
+  | { readonly kind: 'hang' };
 
 /**
  * Options for {@link startStubProvider}.
@@ -99,6 +101,15 @@ export function toolCall(name: string, args: unknown): StubTurn {
  */
 export function text(content: string): StubTurn {
   return { kind: 'text', content };
+}
+
+/**
+ * Turn the stub never answers; the request stays open until the stub closes.
+ *
+ * @returns {StubTurn} The hang turn.
+ */
+export function hang(): StubTurn {
+  return { kind: 'hang' };
 }
 
 /**
@@ -147,7 +158,7 @@ function recordOf(req: IncomingMessage, raw: string, body: StubChatBody): StubRe
  * @returns {Record<string, unknown>} The response body.
  */
 function completionOf(
-  turn: StubTurn,
+  turn: Exclude<StubTurn, { kind: 'hang' }>,
   id: number,
   usage: { readonly promptTokens: number; readonly completionTokens: number },
 ): Record<string, unknown> {
@@ -217,8 +228,12 @@ export async function startStubProvider(
         refuse(res, 'answers JSON only; the request asked for stream: true');
         return;
       }
+      const turn = script(record);
+      if (turn.kind === 'hang') {
+        return;
+      }
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(completionOf(script(record), requests.length, usage)));
+      res.end(JSON.stringify(completionOf(turn, requests.length, usage)));
     });
   });
   const port = await new Promise<number>((resolve) => {
@@ -230,6 +245,7 @@ export async function startStubProvider(
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
+        server.closeAllConnections();
       }),
   };
 }

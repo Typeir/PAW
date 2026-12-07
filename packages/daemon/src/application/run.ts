@@ -2,7 +2,8 @@
  * PAW Daemon Run Reporting
  *
  * @fileoverview Map dispatch results and events to console run progress and
- * meter token usage. `dispatchSwarm` reports each member done or skipped.
+ * meter token usage. `dispatchSwarm` reports each member done, skipped, or
+ * failed.
  * Token count happens here; `meterPort` wraps the model port and sums input
  * and output tokens. Console spend meter counts tokens sent and received.
  * `spendUsd` stays zero; the price list does not cross this boundary.
@@ -14,10 +15,12 @@
  */
 
 import {
+  failedMember,
   proofFailures,
   type BudgetSummary,
   type DispatchEvent,
   type DispatchResult,
+  type MemberOutcome,
   type MemberProof,
   type MemberView,
   type ModelPort,
@@ -60,6 +63,16 @@ export function meterPort(inner: ModelPort): MeteredPort {
 }
 
 /**
+ * Console note for a failed member, worded as its end-of-run proof words it.
+ *
+ * @param {MemberOutcome} outcome - A `failed` outcome.
+ * @returns {string} The note.
+ */
+function failureNote(outcome: MemberOutcome): string {
+  return proofFailures(failedMember(outcome.member, outcome.key, outcome.reason ?? '')).join('; ');
+}
+
+/**
  * Track a run while it runs.
  *
  * Live tracker reports the same fields from the same events the dispatcher
@@ -98,13 +111,14 @@ export function trackRun(id: string, startedAt: string): RunTracker {
       (a, b) => a.member - b.member,
     );
     const done = [...settled.values()].filter((m) => m.state === 'done').length;
+    const failed = [...settled.values()].filter((m) => m.state === 'failed').length;
     return {
       id,
       startedAt,
-      skipped: settled.size - done,
+      skipped: settled.size - done - failed,
       done,
       running: running.size,
-      failed: 0,
+      failed,
       confirmed,
       members,
     };
@@ -129,6 +143,7 @@ export function trackRun(id: string, startedAt: string): RunTracker {
           key: event.key,
           state: event.outcome.state,
           level: null,
+          ...(event.outcome.state === 'failed' ? { note: failureNote(event.outcome) } : {}),
         });
         if (event.outcome.content !== undefined) {
           confirmed += 1;
@@ -174,7 +189,7 @@ export function toRunProgress(
     skipped: members.filter((m) => m.state !== 'done' && m.state !== 'failed').length,
     done,
     running: 0,
-    failed: failures.size,
+    failed: members.filter((m) => m.state === 'failed').length,
     confirmed: result.outcomes.filter((o) => o.content !== undefined && !failures.has(o.member)).length,
     members,
   };

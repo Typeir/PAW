@@ -5,7 +5,7 @@
  * members the way it polices an editor agent. Each hook relays its canonical
  * event to pawd through an injected dispatch and returns pawd's answer, already
  * in the SDK hook output shape. Fails open: no answer or a throw returns
- * nothing, which the SDK reads as allow, and reports the reason.
+ * nothing, which the SDK reads as allow, and reports the reason once per run.
  *
  * @module @paw/daemon/application/herdHooks
  * @version 0.0.0
@@ -64,10 +64,33 @@ export interface HerdHooks {
 }
 
 /**
- * Build the hooks a herd's sessions carry.
+ * Suffix on a failure reason, saying later repeats of it stay silent.
+ */
+export const ONCE_PER_RUN = ' · further repeats this run not shown';
+
+/**
+ * Wrap a reason sink so each distinct reason reaches it once.
+ *
+ * @param {(reason: string) => void} sink - Receives each reason the first time it occurs, with {@link ONCE_PER_RUN} appended.
+ * @returns {(reason: string) => void} Deduplicating sink.
+ */
+export function oncePerReason(sink: (reason: string) => void): (reason: string) => void {
+  const seen = new Set<string>();
+  return (reason) => {
+    if (seen.has(reason)) {
+      return;
+    }
+    seen.add(reason);
+    sink(`${reason}${ONCE_PER_RUN}`);
+  };
+}
+
+/**
+ * Build the hooks a herd's sessions carry. Each distinct failure reason
+ * reaches `onFailure` once for the life of the hooks, one herd run.
  *
  * @param {HerdDispatch} dispatch - Relays one event to pawd.
- * @param {(reason: string) => void} onFailure - Receives why a hook allowed without enforcement.
+ * @param {(reason: string) => void} onFailure - Receives why a hook allowed without enforcement, once per distinct reason.
  * @param {boolean} gates - False relays no post-tool event, so no gate runs and no violation is raised; pre-tool still relays, so the secrets rule holds.
  * @returns {HerdHooks} The SDK session hooks.
  */
@@ -76,6 +99,7 @@ export function createHerdHooks(
   onFailure: (reason: string) => void,
   gates: boolean,
 ): HerdHooks {
+  const report = oncePerReason(onFailure);
   const relay = async (
     event: PawEventType,
     payload: Record<string, unknown>,
@@ -84,11 +108,11 @@ export function createHerdHooks(
     try {
       answer = await dispatch(event, payload);
     } catch (err: unknown) {
-      onFailure(`${event}: ${String(err)} · allowed without enforcement`);
+      report(`${event}: ${String(err)} · allowed without enforcement`);
       return undefined;
     }
     if (answer === null) {
-      onFailure(`${event}: pawd gave no answer · allowed without enforcement`);
+      report(`${event}: pawd gave no answer · allowed without enforcement`);
       return undefined;
     }
     return answer as Record<string, unknown>;

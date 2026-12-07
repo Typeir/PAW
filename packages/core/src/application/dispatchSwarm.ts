@@ -8,7 +8,8 @@
  * output ceiling. Compose swarm domain, role registry, and {@link ModelPort}
  * through interfaces. Fail loud per CONSTRAINTS.md Constraint 3: plan that
  * fail doctor not released (`released: false` result). Role that resolve to
- * no model throw.
+ * no model throw. A member whose model call rejects settles `failed` with the
+ * rejection message; the other members keep running.
  *
  * @module @paw/core/application/dispatchSwarm
  * @version 0.0.0
@@ -36,15 +37,23 @@ import { resolveModel, type RoleRegistry } from './roleRegistry.js';
  * @interface MemberOutcome
  * @property {number} member - Zero-based member index.
  * @property {string} key - Member resume key.
- * @property {'done' | 'skipped'} state - It run or skip (resume or skip predicate).
+ * @property {MemberState} state - It run, skip (resume or skip predicate), or its model call rejected.
  * @property {string} [content] - Model content when member run.
+ * @property {string} [reason] - Rejection message; present only when `failed`.
  */
 export interface MemberOutcome {
   readonly member: number;
   readonly key: string;
-  readonly state: 'done' | 'skipped';
+  readonly state: MemberState;
   readonly content?: string;
+  readonly reason?: string;
 }
+
+/**
+ * How a member settled: `done` ran, `skipped` never called the model, `failed`
+ * called it and the call rejected (provider error, session timeout).
+ */
+export type MemberState = 'done' | 'skipped' | 'failed';
 
 /**
  * Result of dispatching swarm.
@@ -89,6 +98,16 @@ export interface DispatchDeps<A> {
  * connections to provider.
  */
 export const DEFAULT_CONCURRENCY = 8;
+
+/**
+ * Message a rejected model call settles its member with.
+ *
+ * @param {unknown} err - What the model port rejected with.
+ * @returns {string} The error's message, or the value as a string when it is not an Error.
+ */
+export function rejectionReason(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /**
  * Member progress, emitted as it happen. Throwing listener not caught; error
@@ -176,23 +195,33 @@ export async function dispatchSwarm<A>(
     }
     const tools = toolsOf(plan, member);
     const sections = composeSystemSections(plan, member, deps.systemBaseline ?? {});
-    const res = await handle.port.complete({
+    const request = {
       model: modelOf(plan, member) ?? handle.modelId,
       prompt: await composeBrief(plan, member, deps.files),
       maxOutputTokens: deps.maxOutputTokens ?? handle.maxOutputTokens,
       ...(tools === undefined ? {} : { availableTools: tools }),
       ...(Object.keys(sections).length === 0 ? {} : { systemSections: sections }),
-    });
-    await settle({ member, key, state: 'done', content: res.content });
+    };
+    const res = await handle.port.complete(request).then(
+      (reply) => ({ ok: true as const, content: reply.content }),
+      (err: unknown) => ({ ok: false as const, reason: rejectionReason(err) }),
+    );
+    await settle(
+      res.ok
+        ? { member, key, state: 'done', content: res.content }
+        : { member, key, state: 'failed', reason: res.reason },
+    );
   };
 
   let next = 0;
   let failure: unknown = null;
 
   /**
-   * Take members off queue until they run out or one fail. First failure stop
-   * new members taken; those already in flight finish. Error rethrown once last
-   * worker done. Fail loud per CONSTRAINTS.md Constraint 3.
+   * Take members off queue until they run out or one throw. A rejected model
+   * call is not a throw; it settles that member `failed`. A throw (unreadable
+   * context, broken watcher) stop new members taken; those already in flight
+   * finish. Error rethrown once last worker done. Fail loud per CONSTRAINTS.md
+   * Constraint 3.
    *
    * @returns {Promise<void>} Settle when worker stop.
    */
