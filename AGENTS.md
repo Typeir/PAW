@@ -84,6 +84,12 @@ ESLint and `tsc`: [docs/16-linters-as-gates.md](docs/16-linters-as-gates.md).
   `gate-error`, which is critical. Findings on files the gate was not given are dropped.
 - **`detached: true`** runs a gate after the hook has answered. Its findings are project-scoped and
   never block a tool, whatever their severity; `paw gates` waits for it and counts them in full.
+- **`related(path)`** on a gate returns the project-relative files whose findings an edit of `path` can
+  fix, such as the source a test covers. pawd asks every gate after each edit. A named file that still has
+  an open row is gated with the edit, and every session's row whose finding is gone clears. Nothing is
+  recorded against a named file and nothing it reports blocks. A run with a `gate-error` clears nothing;
+  rows of detached gates wait for the next detached run. A `related` that throws or returns anything but
+  an array of strings is logged to `.paw/daemon.log` and ignored.
 - One detached run at a time. It covers the edited files and every file that still has a late finding.
   An edit clears the file's late findings; the result for a file edited during a run is dropped, and
   the next run covers it. A detached gate that fails changes no row and goes to `.paw/daemon.log`.

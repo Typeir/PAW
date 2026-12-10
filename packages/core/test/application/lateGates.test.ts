@@ -162,6 +162,16 @@ describe('createLateGates', () => {
     await vi.waitFor(async () => expect(await open(store)).toEqual(['a.ts g/r']));
   });
 
+  it('owns the rules recorded under a detached gate id, and no other', async () => {
+    const isLate = await harness(() => [], ['tsc', 'lint']).late.lateRules();
+    expect(['tsc/TS2305', 'lint/no-x', 'missing-test', 'tscx/r'].map(isLate)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it('runs nothing without a detached gate or a file', async () => {
     const none = harness(() => [], []);
     none.late.request(['a.ts']);

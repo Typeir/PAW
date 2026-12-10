@@ -111,6 +111,7 @@ export async function startEnforcement(
         store,
         gates,
         late: createLateGates({ store, gates, report }),
+        related: gates,
         isIgnored: createNodePawIgnore(root),
         escalates: async () => {
           try {

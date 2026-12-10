@@ -173,7 +173,10 @@ describe('checkTool — recheck before a deny', () => {
     const store = scopedStore();
     await store.raise([bad, { ...bad, filePath: 'src/c.ts' }], 'sess-1');
     const asked: string[][] = [];
-    const late = { request: (paths: readonly string[]) => void asked.push([...paths]) };
+    const late = {
+      request: (paths: readonly string[]) => void asked.push([...paths]),
+      lateRules: async () => () => false,
+    };
     const gates = gatesOf([{ file: 'src/c.ts', rule: 'jsdoc', message: 'missing' }]);
     expect((await checkTool({ store, gates, late }, req())).kind).toBe('deny');
     expect(asked).toEqual([['src/a.ts']]);

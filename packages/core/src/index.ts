@@ -303,6 +303,7 @@ export type {
   FileTreePort,
   DetachedGates,
   GateRunner,
+  RelatedFiles,
   HostConnector,
   ModelPort,
   ModelRequest,

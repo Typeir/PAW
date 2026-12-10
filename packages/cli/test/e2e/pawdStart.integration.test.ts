@@ -37,6 +37,20 @@ const NO_BAD = `export const gate = {
 };
 `;
 
+const MISSING_TEST = `export const gate = {
+  id: 'missing-test', name: 'Missing test', port: 'code-quality', severity: 'warning', appliesTo: ['.ts'],
+  related: (file) => (file.startsWith('tests/') ? [file.replace(/^tests\\//, 'src/').replace(/\\.test\\.ts$/, '.ts')] : []),
+  async check(ctx) {
+    const findings = [];
+    for (const file of await ctx.targetFiles(['.ts'])) {
+      const test = file.replace(/^src\\//, 'tests/').replace(/\\.ts$/, '.test.ts');
+      if (file.startsWith('src/') && !(await ctx.readFile(test).then(() => true, () => false))) findings.push({ file, rule: 'missing-test', message: 'no test' });
+    }
+    return { gate: 'missing-test', passed: findings.length === 0, severity: 'warning', findings, stats: { filesChecked: 1, findingsCount: findings.length, durationMs: 0 } };
+  },
+};
+`;
+
 /** Build project root with gate and sources. */
 function project(prefix: string): string {
   const root = mkdtempSync(path.join(tmpdir(), prefix));
@@ -353,6 +367,30 @@ describe('startEnforcement', () => {
       await vi.waitFor(async () => expect(await store.outstanding()).toEqual([]), {
         timeout: 10_000,
       });
+    } finally {
+      await handle.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('clears a nudge on a source when another session writes its test, and charges that session nothing', async () => {
+    const root = project('paw-start-related-');
+    writeFileSync(path.join(root, '.paw', 'gates', 'missing-test.gate.mjs'), MISSING_TEST);
+    mkdirSync(path.join(root, 'tests'), { recursive: true });
+    const store = createMemoryStore();
+    const handle = await startEnforcement(root, { makeStore: () => store });
+    const rules = async (session: string) =>
+      (await store.unresolvedFor(session)).map(({ filePath, rule }) => `${filePath} ${rule}`).sort();
+    try {
+      expect(await hook(root, 'tool.post', 'src/x.ts', 'A')).toMatchObject({ decision: 'block' });
+      expect(await rules('A')).toEqual(['src/x.ts missing-test', 'src/x.ts no-bad']);
+      expect(await rules('B')).toEqual([]);
+
+      writeFileSync(path.join(root, 'tests', 'x.test.ts'), 'export {};\n');
+      expect(await hook(root, 'tool.post', 'tests/x.test.ts', 'B')).toEqual({ continue: true });
+      expect(await rules('A')).toEqual(['src/x.ts no-bad']);
+      expect(await rules('B')).toEqual([]);
+      expect(await hook(root, 'tool.pre', 'src/other.ts', 'B')).toEqual({ continue: true });
     } finally {
       await handle.close();
       rmSync(root, { recursive: true, force: true });

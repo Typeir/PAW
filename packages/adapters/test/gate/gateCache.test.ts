@@ -89,6 +89,32 @@ describe('createGateCache detached gates', () => {
   });
 });
 
+describe('createGateCache related files', () => {
+  it('asks every loaded gate, a tool gate and a detached one included, and reports a broken rule', async () => {
+    const tool = `tool: { bin: 'node', args: () => [], output: 'tsc' }`;
+    gateFile(
+      'mirror.gate.mjs',
+      `export const gate = { id: 'mirror', name: 'Mirror', port: 'custom', severity: 'critical', appliesTo: ['.ts'], detached: true, ${tool},
+  related(file) { return file.endsWith('.test.ts') ? [file.replace('.test.ts', '.ts')] : []; },
+};
+`,
+    );
+    gateFile(
+      'broken.gate.mjs',
+      `export const gate = { id: 'broken', name: 'Broken', port: 'custom', severity: 'critical', appliesTo: ['.ts'], ${tool},
+  related() { throw new Error('no rule'); },
+};
+`,
+    );
+    const reasons: string[] = [];
+    const runner = createGateCache(root, (reason) => reasons.push(reason));
+    expect(await runner.relatedFiles(['src/x.test.ts'])).toEqual(['src/x.ts']);
+    expect(reasons).toEqual(['gate broken related("src/x.test.ts") named nothing: no rule']);
+    rmSync(path.join(gatesDir, 'mirror.gate.mjs'));
+    rmSync(path.join(gatesDir, 'broken.gate.mjs'));
+  });
+});
+
 describe('createGateCache ignores', () => {
   it('applies a .pawignore edit to a warm runner', async () => {
     const runner = createGateCache(root, () => undefined);

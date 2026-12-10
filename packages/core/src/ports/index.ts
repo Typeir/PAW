@@ -86,6 +86,16 @@ export interface GateRunner {
 }
 
 /**
+ * Files whose findings an edit can fix, by the gates' own `related` rules.
+ *
+ * @interface RelatedFiles
+ * @property {(relativePaths: readonly string[]) => Promise<readonly string[]>} relatedFiles - Project-relative files the gates name for these edited paths; may repeat a file or name an edited one.
+ */
+export interface RelatedFiles {
+  relatedFiles(relativePaths: readonly string[]): Promise<readonly string[]>;
+}
+
+/**
  * Run the gates that declare `detached`, which a hook does not wait for.
  *
  * @interface DetachedGates

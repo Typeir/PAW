@@ -15,7 +15,7 @@
 
 import type { Decision } from '../domain/enforcement.js';
 import type { PawEvent, PawResponse } from '../domain/event.js';
-import type { GateRunner, StorePort } from '../ports/index.js';
+import type { GateRunner, RelatedFiles, StorePort } from '../ports/index.js';
 import { checkEdit } from './checkEdit.js';
 import { checkTool, type CheckToolRequest } from './checkTool.js';
 import { endSession } from './endSession.js';
@@ -30,6 +30,7 @@ import type { LateGates } from './lateGates.js';
  * @property {(path: string) => boolean} isIgnored - Say if path pawignored.
  * @property {GateRunner} [gates] - Run gates on edited files for `tool.post`; omit to skip detection.
  * @property {LateGates} [late] - Detached gates, to run behind the hooks; omit for none.
+ * @property {RelatedFiles} [related] - Gates' related-file rules, for `tool.post`; omit for none.
  * @property {(sessionId: string | null) => Promise<string>} [loadL1] - Make L1 context block for prompt; omit to inject nothing.
  * @property {() => Promise<boolean>} [escalates] - Whether violations escalate at `session.end` and escalated ones block every session; omit for never.
  * @property {(paths: readonly string[]) => Promise<readonly string[]>} [findProtected] - Protected ones among a tool's targets; omit to protect nothing.
@@ -41,6 +42,7 @@ export interface HandleDeps {
   readonly isIgnored: (path: string) => boolean;
   readonly gates?: GateRunner;
   readonly late?: LateGates;
+  readonly related?: RelatedFiles;
   readonly loadL1?: (sessionId: string | null) => Promise<string>;
   readonly escalates?: () => Promise<boolean>;
   readonly findProtected?: (paths: readonly string[]) => Promise<readonly string[]>;
@@ -95,6 +97,7 @@ export async function handleEvent(
           store: deps.store,
           gates: deps.gates,
           ...(deps.late === undefined ? {} : { late: deps.late }),
+          ...(deps.related === undefined ? {} : { related: deps.related }),
         },
         { ...event, editedPaths: event.editedPaths.map(rel) },
       );

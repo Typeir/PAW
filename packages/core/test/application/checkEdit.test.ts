@@ -18,6 +18,7 @@ import {
   type ToolPostEvent,
   type Violation,
 } from '../../src/index.js';
+import { report, scopedStore } from '../support/violations.js';
 
 /**
  * Store fake. Record what detector raised and resolved.
@@ -148,6 +149,7 @@ describe('checkEdit — clean run', () => {
         gates: runnerOf([]),
         late: {
           request: (paths) => asked.push({ paths: [...paths], resolved: store.resolved.length }),
+          lateRules: async () => () => false,
         },
       },
       event(['src/a.ts']),
@@ -194,6 +196,41 @@ describe('checkEdit — clean run', () => {
       ['hard', false],
       ['soft', true],
     ]);
+  });
+});
+
+describe('checkEdit — related files', () => {
+  it('gates a related file with a row, clears what it no longer finds, and neither records nor blocks on it', async () => {
+    const store = scopedStore();
+    const missing = { id: 7, filePath: 'src/a.ts', rule: 'missing-test', message: 'none', indirectFix: true };
+    const jsdoc = { ...missing, id: 8, rule: 'jsdoc', indirectFix: false };
+    await store.raise([missing, jsdoc], 'other-session');
+    const gated: string[][] = [];
+    const gates: GateRunner = {
+      async runForFiles(paths) {
+        gated.push([...paths]);
+        return report([{ file: 'src/a.ts', rule: 'jsdoc', message: 'missing', severity: 'critical' }]);
+      },
+    };
+    const related = { relatedFiles: async () => ['src/a.ts', 'src/none.ts'] };
+    const r = await checkEdit({ store, gates, related }, event(['src/a.test.ts']));
+    expect(r).toEqual({ kind: 'noop' });
+    expect(gated).toEqual([['src/a.test.ts', 'src/a.ts']]);
+    expect(await store.outstanding()).toEqual([jsdoc]);
+    expect(store.scopeOf('src/a.ts')).toEqual(['other-session']);
+  });
+
+  it('gates only the edited paths when no related file has a row', async () => {
+    const gated: string[][] = [];
+    const gates: GateRunner = {
+      async runForFiles(paths) {
+        gated.push([...paths]);
+        return report([]);
+      },
+    };
+    const related = { relatedFiles: async () => ['src/a.ts'] };
+    await checkEdit({ store: scopedStore(), gates, related }, event(['src/a.test.ts']));
+    expect(gated).toEqual([['src/a.test.ts']]);
   });
 });
 

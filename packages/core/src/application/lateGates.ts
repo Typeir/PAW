@@ -38,9 +38,11 @@ export interface LateGatesDeps {
  *
  * @interface LateGates
  * @property {(paths: readonly string[]) => void} request - Ask for a run over these project-relative paths; returns at once.
+ * @property {() => Promise<(rule: string) => boolean>} lateRules - Test for the rules of the rows the detached gates own.
  */
 export interface LateGates {
   request(paths: readonly string[]): void;
+  lateRules(): Promise<(rule: string) => boolean>;
 }
 
 /**
@@ -139,6 +141,10 @@ export function createLateGates({ store, gates, report }: LateGatesDeps): LateGa
       if (!running) {
         void drain();
       }
+    },
+    lateRules: async () => {
+      const ids = await gates.detachedIds();
+      return (rule) => ids.some((gate) => rule.startsWith(`${gate}/`));
     },
   };
 }

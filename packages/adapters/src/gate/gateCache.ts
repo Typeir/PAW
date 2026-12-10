@@ -23,10 +23,12 @@ import {
   type GateSeverity,
   type HealthReport,
   type QualityGate,
+  type RelatedFiles,
 } from '@paw/core';
 import { nodeBlockOn } from './blockOn.js';
 import { GATE_FILE, executeGates } from './gateExec.js';
 import { HOOK_TOOL_MS, PATIENT_TOOL_MS, gateOf } from './gateModule.js';
+import { gateRelatedFiles } from './relatedFiles.js';
 
 /**
  * Cached gate with file stats that validate it.
@@ -93,16 +95,17 @@ async function loadCached(
  * Create warm {@link GateRunner} bound to project root. Cache live for runner
  * lifetime — the daemon's. `runForFiles` leaves the detached gates to
  * `runDetached`. `blockOn` is read per run; when it does not read, the
- * run uses {@link DEFAULT_BLOCK_ON}.
+ * run uses {@link DEFAULT_BLOCK_ON}. `relatedFiles` asks every gate, detached
+ * ones included.
  *
  * @param {string} rootDir - Absolute project root; gates live under `.paw/gates`.
- * @param {(reason: string) => void} report - Receive why the default threshold is in force.
- * @returns {GateRunner & DetachedGates} Runner import gates once, invalidate by stat.
+ * @param {(reason: string) => void} report - Receive why the default threshold is in force, and why a gate named no related file.
+ * @returns {GateRunner & DetachedGates & RelatedFiles} Runner import gates once, invalidate by stat.
  */
 export function createGateCache(
   rootDir: string,
   report: (reason: string) => void,
-): GateRunner & DetachedGates {
+): GateRunner & DetachedGates & RelatedFiles {
   const cache = new Map<string, CachedGate>();
   const gatesDir = path.join(rootDir, '.paw', 'gates');
   const blockOn = async (): Promise<GateSeverity> => {
@@ -124,6 +127,9 @@ export function createGateCache(
     },
     async runDetached(relativePaths: readonly string[]): Promise<HealthReport> {
       return executeGates(rootDir, relativePaths, await select(true), await blockOn());
+    },
+    async relatedFiles(relativePaths: readonly string[]): Promise<readonly string[]> {
+      return gateRelatedFiles(rootDir, await loadCached(gatesDir, cache), relativePaths, report);
     },
   };
 }

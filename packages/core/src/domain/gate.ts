@@ -56,6 +56,7 @@ export type GateSeverity = 'critical' | 'warning';
  * @property {boolean} [approvable] - The operator can let one refused commit through. Counts only with `noDirectives`, and never for the secrets gate. Default false.
  * @property {string[]} [dependsOn] - Gate IDs that must run before this one.
  * @property {boolean} [detached] - Run after the hook has answered; findings nudge and never block a tool. `paw gates` waits for it. Default false.
+ * @property {(path: string) => readonly string[]} [related] - Project-relative files whose findings an edit of this project-relative path can fix, such as the source a test covers. pawd gates such a file only to clear its rows.
  */
 export interface GateDeclaration {
   readonly id: string;
@@ -69,6 +70,7 @@ export interface GateDeclaration {
   readonly approvable?: boolean;
   readonly dependsOn?: string[];
   readonly detached?: boolean;
+  related?(path: string): readonly string[];
 }
 
 /**

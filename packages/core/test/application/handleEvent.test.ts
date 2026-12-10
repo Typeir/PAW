@@ -154,7 +154,24 @@ describe('handleEvent', () => {
       toolPost(),
       deps({
         gates: failingGates,
-        late: { request: (paths) => void asked.push([...paths]) },
+        late: { request: (paths) => void asked.push([...paths]), lateRules: async () => () => false },
+      }),
+    );
+    expect(asked).toHaveLength(1);
+  });
+
+  it('hands the related-file rules to the detector', async () => {
+    const asked: string[][] = [];
+    await handleEvent(
+      toolPost(),
+      deps({
+        gates: failingGates,
+        related: {
+          relatedFiles: async (paths) => {
+            asked.push([...paths]);
+            return [];
+          },
+        },
       }),
     );
     expect(asked).toHaveLength(1);
@@ -188,7 +205,7 @@ describe('handleEvent', () => {
             return failingGates.runForFiles(paths);
           },
         },
-        late: { request: () => asked.push('late') },
+        late: { request: () => asked.push('late'), lateRules: async () => () => false },
       }),
     );
     expect(r).toEqual({ kind: 'noop' });
