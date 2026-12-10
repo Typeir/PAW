@@ -43,10 +43,10 @@ function SeedContext({ paths }: { paths: string[] }) {
 }
 
 describe('StatStrip', () => {
-  it('counts members, dispatches, confirmations, and spend', () => {
+  it('counts members, dispatches, and confirmations, and shows no spend', () => {
     const { container } = renderInConsole(<StatStrip />);
     const values = [...container.querySelectorAll('.stat .val')].map((el) => el.textContent);
-    expect(values).toEqual(['4', '3 / 1 skipped', '1', '$0.03']);
+    expect(values).toEqual(['4', '3 / 1 skipped', '1']);
   });
 });
 
@@ -307,11 +307,12 @@ describe('HerdTab', () => {
     expect(screen.queryByText('In progress')).not.toBeInTheDocument();
   });
 
-  it('shows the run spend', () => {
+  it('shows the run token counts and no spend', () => {
     renderInConsole(<HerdTab />);
     expect(screen.getByText('41280')).toBeInTheDocument();
     expect(screen.getByText('9130')).toBeInTheDocument();
-    expect(screen.getByText('$0.03')).toBeInTheDocument();
+    expect(screen.queryByText('spend')).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });
 
   it('says so before anything has been dispatched', () => {

@@ -201,12 +201,10 @@ describe('Placeholder, PawMark, Figure, GlobalStyles', () => {
     expect(container.querySelector('.mark')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('renders a figure and its cost variant', () => {
-    const { container, rerender } = render(<Figure value='41280' caption='tokens in' />);
-    expect(container.querySelector('figure')?.className).toBe('');
+  it('renders a figure over its caption', () => {
+    const { container } = render(<Figure value='41280' caption='tokens in' />);
+    expect(container.querySelector('figure .big')?.textContent).toBe('41280');
     expect(screen.getByText('tokens in').tagName).toBe('FIGCAPTION');
-    rerender(<Figure value='$0.03' caption='spend' cost />);
-    expect(container.querySelector('figure')).toHaveClass('cost');
   });
 
   it('mounts the stylesheet from inside the tree', () => {

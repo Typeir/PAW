@@ -1,7 +1,7 @@
 /**
  * Herd Tab
  *
- * @fileoverview Row per dispatched member, and what run spend.
+ * @fileoverview Row per dispatched member, and the run's token counts.
  *
  * Split three tables ordered by need: running first, then failed, then settled.
  * One table ordered by member index would sort a running row under done rows —
@@ -142,7 +142,7 @@ function HerdTable() {
 }
 
 /**
- * The run spend.
+ * The run's token counts.
  *
  * @returns {JSX.Element} The card.
  */
@@ -153,7 +153,6 @@ function BudgetCard() {
       <div className='pad budget'>
         <Figure value={String(budget.tokensIn)} caption='tokens in' />
         <Figure value={String(budget.tokensOut)} caption='tokens out' />
-        <Figure value={`$${budget.spendUsd.toFixed(2)}`} caption='spend' cost />
       </div>
     </Card>
   );
